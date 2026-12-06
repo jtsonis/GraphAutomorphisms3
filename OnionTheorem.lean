@@ -2,7 +2,7 @@ import PerronFrobenius
 import HamSongLemma
 import Irreducible
 import TrainTrack
-import MidasConjecture
+import TrainTrackTransition
 import RootsAndPolynomials
 
 open Matrix
@@ -23,9 +23,8 @@ Results used from the project:
                    `isIrreducible_nat_iff`, `pos_pow_add`
 * `HamSongLemma` : `Ham_Song`, `matrixEntrySum`, `outDeg`, `pos_pow_succ`
 * `TrainTrack`   : `Graph`, `GraphMap`, `GraphMap.cycles_surjOn`, `Graph.signedVec_bound`
-* `MidasConjecture` : `MidasConjecture`, `MidasConjectureMatrix`, `IsTrainTrackTransition`,
-                   `midasConjectureMatrix_of_midasConjecture`
-(`TrainTrack` and `MidasConjecture` are used only in the final section, on train track maps.)
+* `TrainTrackTransition` : `IsTrainTrackTransition`
+(`TrainTrack` and `TrainTrackTransition` are used only in the final section, on train track maps.)
 
 Outline (`ρ` := Perron root of `M`, `K := ∑ i, outDeg M i / 2`). Every row sum is odd, so
 `entrySum M = n + 2K` (`entrySum_eq`), and
@@ -35,8 +34,8 @@ Outline (`ρ` := Perron root of `M`, `K := ∑ i, outDeg M i / 2`). Every row su
 * `entrySum_classification` : `K = 1` gives `2ρ + 1 ≤ ρ^n`, hence `μ_n ≤ ρ` (`onion_root_minimal`)
 * `candidate_*`             : `e₀ ↦ e₁ ↦ ⋯ ↦ eₙ₋₁ ↦ e₁ ē₀ e₁` is valid and attains `μ_n`
 * `onion_theorem`           : the minimum is attained and equals `μ_n`
-* `TrainTrack.midas_onion`  : the same for honest train track maps of the onion graph
-* `TrainTrack.midasMatrix_onion` : the same for train track transition matrices
+* `TrainTrack.onion_min_stretchFactor` : the same for honest train track maps of the onion graph
+* `TrainTrack.onion_isTrainTrackTransition_min` : the same for train track transition matrices
 
 ## What changes compared with the rose
 
@@ -805,7 +804,7 @@ end Candidate
 
 end OnionTheorem
 
-/-! # Honest train track maps on the `n`-onion, and the Midas Conjecture
+/-! # Honest train track maps on the `n`-onion
 
 The rest of the file realizes the matrix-level results by actual graph maps, in the framework of
 `TrainTrack.lean`:
@@ -820,9 +819,7 @@ The rest of the file realizes the matrix-level results by actual graph maps, in 
 * `onion_min_stretchFactor`: the minimum stretch factor of an irreducible train track map of the
   `n`-onion is `μ_n`;
 * `onion_isTrainTrackTransition_min`: equivalently, the minimum Perron root of a train track
-  transition matrix on the `n`-onion is `μ_n`, attained by `candidateMatrix n`;
-* `midas_onion`, `midasMatrix_onion`: the Midas Conjecture of `MidasConjecture.lean` holds for the
-  `n`-onion, for train track maps and for train track transition matrices.
+  transition matrix on the `n`-onion is `μ_n`, attained by `candidateMatrix n`.
 -/
 
 namespace TrainTrack
@@ -1332,18 +1329,6 @@ theorem onion_min_stretchFactor [NeZero n] :
         OnionTheorem.onionPerronRoot n hn ≤ g.stretchFactor hg :=
   ⟨onionCandidateMap_stretch hn, onion_le_stretchFactor hn⟩
 
-/-- **The Midas Conjecture holds for the `n`-onion, `n ≥ 3`.** -/
-theorem midas_onion [NeZero n] : MidasConjecture (onion n) := by
-  intro _
-  refine ⟨onionCandidateMap n hn, onionCandidateMap_irreducibleTrainTrack hn, ?_, ?_⟩
-  · intro g hg
-    rw [onionCandidateMap_transitionMatrix hn, OnionTheorem.candidate_entrySum hn]
-    exact onion_two_add_le_entrySum hn g hg
-  · intro g hg
-    calc (onionCandidateMap n hn).stretchFactor _ = OnionTheorem.onionPerronRoot n hn :=
-          onionCandidateMap_stretch hn
-      _ ≤ g.stretchFactor hg := onion_le_stretchFactor hn g hg
-
 /-- The candidate matrix is a train track transition matrix. -/
 lemma onionCandidate_isTrainTrackTransition [NeZero n] :
     IsTrainTrackTransition (onion n) (OnionTheorem.candidateMatrix n) :=
@@ -1360,11 +1345,6 @@ theorem onion_isTrainTrackTransition_min [NeZero n] :
   refine ⟨OnionTheorem.candidate_perronRoot hn, ?_⟩
   rintro M ⟨g, hg, rfl⟩
   exact onion_le_stretchFactor hn g hg
-
-/-- **The matrix-level Midas Conjecture holds for the `n`-onion, `n ≥ 3`**, over train track
-transition matrices. -/
-theorem midasMatrix_onion [NeZero n] : MidasConjectureMatrix (onion n) :=
-  midasConjectureMatrix_of_midasConjecture (midas_onion hn)
 
 end OnionCandidate
 

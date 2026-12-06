@@ -2,7 +2,7 @@ import PerronFrobenius
 import HamSongLemma
 import Irreducible
 import TrainTrack
-import MidasConjecture
+import TrainTrackTransition
 import RootsAndPolynomials
 
 open Matrix TrainTrack
@@ -35,9 +35,7 @@ Dependency graph of the main proof (ρ := Perron root of `M`):
 * `candidate_*`                  : the candidate matrix is valid and attains λ_n
 
 The last part of the file realizes this by honest train track maps in the framework of
-`TrainTrack.lean`, and proves the Midas Conjecture of `MidasConjecture.lean` for the `n`-rose:
-`TrainTrack.midas_rose` (train track maps) and `TrainTrack.midasMatrix_rose` (train track
-transition matrices).
+`TrainTrack.lean`: `TrainTrack.candidateMap_irreducibleTrainTrack`.
 -/
 
 namespace RoseTheorem
@@ -908,7 +906,7 @@ end Candidate
 
 end RoseTheorem
 
-/-! # The Midas Conjecture for the `n`-rose -/
+/-! # Honest train track maps on the `n`-rose -/
 
 namespace TrainTrack
 
@@ -1170,26 +1168,6 @@ theorem candidateMap_irreducibleTrainTrack [NeZero n] :
 
 omit hn in
 lemma card_rose : Fintype.card (rose n).E = n := Fintype.card_fin n
-
-/-- **The Midas Conjecture holds for the `n`-rose, `n ≥ 3`.** -/
-theorem midas_rose [NeZero n] : MidasConjecture (rose n) := by
-  intro _
-  refine ⟨candidateMap n hn, candidateMap_irreducibleTrainTrack hn, ?_, ?_⟩
-  · intro g hg
-    rw [candidateMap_transitionMatrix hn, candidate_entrySum hn]
-    have := card_succ_le_entrySum g.transitionMatrix hg.irreducible hg.expanding
-    rwa [card_rose] at this
-  · intro g hg
-    have hval := rose_isValid_of_homotopyEquiv g hg.homotopyEquiv hg.irreducible hg.expanding
-    calc (candidateMap n hn).stretchFactor _ = RoseRoots.rosePerronRoot n hn :=
-          candidateMap_stretch hn
-      _ ≤ perronRoot g.transitionMatrix hval.irreducible := rose_minimal_perron_root hn hval
-      _ = g.stretchFactor hg := rfl
-
-/-- The matrix-level Midas Conjecture for the `n`-rose, `n ≥ 3`: over train track transition
-matrices (`IsTrainTrackTransition`), the candidate matrix minimizes both entry sum and Perron root. -/
-theorem midasMatrix_rose [NeZero n] : MidasConjectureMatrix (rose n) :=
-  midasConjectureMatrix_of_midasConjecture (midas_rose hn)
 
 end Rose
 

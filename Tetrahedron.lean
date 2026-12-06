@@ -2,14 +2,14 @@ import PerronFrobenius
 import HamSongLemma
 import Irreducible
 import TrainTrack
-import MidasConjecture
+import TrainTrackTransition
 import RootsAndPolynomials
 import OnionTheorem
 
 open Matrix
 
 /-!
-# The tetrahedron `K₄` and the Midas Conjecture
+# The tetrahedron `K₄`: the minimal stretch factor
 
 **STATUS: compiles against Mathlib with no `sorry`** (axioms: `propext`, `Classical.choice`,
 `Quot.sound`).  The graph-map/free-group bridge (`GraphMap.freeHom`, `GraphMap.mk_mapPath`,
@@ -43,7 +43,8 @@ the stretch factor is the plastic number `≈ 1.3247`, the same as the minimum f
 * `tet_stretch_ge_of_eleven_le`: every one with entry sum `≥ 11` stretches by at least `plastic`
   (Ham–Song: `ρ⁶ ≥ 11 − 5 = 6 > plastic⁶`).
 * `tetFiniteRange`: the remaining finite range, by a machine-checked exhaustive search (below).
-* `midas_tet`: **the Midas Conjecture for `K₄`**, with no hypotheses.
+* `tet_eight_le_entrySum`, `tet_plastic_le_stretchFactor`: every irreducible expanding train track
+  map of `K₄` has entry sum `≥ 8` and stretch factor `≥ plastic`, so `B` attains both minima.
 
 ## The finite range (`tetFiniteRange`)
 
@@ -1004,7 +1005,7 @@ theorem tetFiniteRange : TetFiniteRange where
 
 end Search
 
-/-! ## The Midas Conjecture for `K₄` -/
+/-! ## The minima on `K₄` -/
 
 /-- Every irreducible expanding train track map of `K₄` has entry sum at least `8`. -/
 theorem tet_eight_le_entrySum (g : GraphMap tet)
@@ -1020,24 +1021,8 @@ theorem tet_plastic_le_stretchFactor (g : GraphMap tet)
   · exact tetFiniteRange.stretch_ge_of_le_ten g hg hs
   · exact tet_stretch_ge_of_eleven_le g hg (by omega)
 
-/-- **The Midas Conjecture holds for the tetrahedron `K₄`**: `B` has both the smallest entry sum
-(`8`) and the smallest stretch factor (`plastic`) among irreducible expanding train track maps. -/
-theorem midas_tet : MidasConjecture tet := by
-  intro _
-  refine ⟨tetMap, tetMap_irreducibleTrainTrack, ?_, ?_⟩
-  · intro g hg
-    rw [tetMap_entrySum]
-    exact tet_eight_le_entrySum g hg
-  · intro g hg
-    rw [tetMap_stretchFactor]
-    exact tet_plastic_le_stretchFactor g hg
-
 /-- `tetMatrix` is a train track transition matrix on `K₄`. -/
 lemma tetMatrix_isTrainTrackTransition : IsTrainTrackTransition tet tetMatrix :=
   ⟨tetMap, tetMap_irreducibleTrainTrack, tetMap_transitionMatrix⟩
-
-/-- Matrix-level Midas Conjecture for `K₄`. -/
-theorem midasMatrix_tet : MidasConjectureMatrix tet :=
-  midasConjectureMatrix_of_midasConjecture midas_tet
 
 end TrainTrack

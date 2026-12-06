@@ -490,6 +490,7 @@ var decStamp, decVal, nodeCounter = 0;   /* per-depth caches of prune decisions 
 var reachB = new Int32Array(32);
 var popc, cycMask;               /* popcount of each support; F₂ cycle basis as edge bitmasks */
 var cwReach = new Int32Array(32), cwX = new Float64Array(32), cwY = new Float64Array(32), cwI = new Float64Array(32), cwIdx = new Int32Array(32);
+var symN = 0, symG = 1, symW = 1, symInv, symLo, symHi, symAct, symPtr, symCnt;   /* symmetry (buildSymmetry) */
 var capAlg, best, bestVer, bestMaps, bestMats, bestExample, leafSt;
 var stats, lastPost, runStart, curCapLabel, charCache;
 
@@ -650,6 +651,36 @@ function schurCert(i, y) {
   for (k = 0; k < i; k++) cwI[k] = y[k] * 64 >= mx ? Math.ceil(y[k] * sc) : 0;
   cwI[i] = Math.ceil(sc);
   return certOK(i + 1, cwI);
+}
+/* Last row, whole node at once.  Every admissible last row S meets each source component C_j of the
+   digraph on rows 0..n−2 (the components are disjoint), so with x = (y(c′), 1) as in schurCert,
+   (P_S x)_{n−1} ≥ Σ_j min_{k∈C_j} x_k.  If rows 0..n−2 and this bound pass the exact
+   Collatz–Wielandt test, x certifies ρ(P_S) ≥ c for every such S, and the node has no survivors. */
+function schurCertAll(i, y, srcC) {
+  var mx = 1, k, j;
+  for (k = 0; k < i; k++) if (y[k] > mx) mx = y[k];
+  var sc = 1048576 / mx, lo = 0;
+  for (k = 0; k < i; k++) cwI[k] = y[k] * 64 >= mx ? Math.ceil(y[k] * sc) : 0;
+  cwI[i] = Math.ceil(sc);
+  for (j = 0; j < srcC.length; j++) {
+    var mn = Infinity, C = srcC[j];
+    for (k = 0; k < i; k++) if (((C >> k) & 1) && cwI[k] < mn) mn = cwI[k];
+    lo += mn;
+  }
+  if (lo * cq.bF < cwI[i] * cq.aF * (1 + 1e-9)) return false;     /* float screen */
+  for (var r = 0; r < i; r++) {
+    var xr = cwI[r]; if (xr === 0) continue;
+    var Ar = A[r], s = 0;
+    for (j = 0; j < i + 1; j++) { var v = Ar[j]; if (v) s += v * cwI[j]; }
+    if (!geExact(s, xr)) return false;
+  }
+  return geExact(lo, cwI[i]);
+}
+/* b·s ≥ a·x for nonnegative integers s, x (exact) */
+function geExact(s, x) {
+  var lhs = s * cq.bF, rhs = x * cq.aF;
+  if (cq.small && s < 4294967296 && x < 4294967296 && lhs < 9007199254740992 && rhs < 9007199254740992) return lhs >= rhs;
+  return BigInt(s) * cq.b >= BigInt(x) * cq.a;
 }
 /* exact check of an integer Collatz–Wielandt vector x on the leading m×m block: b·(A x)_r ≥ a·x_r */
 function certOK(m, x) {
@@ -867,6 +898,12 @@ function stallingsFull(words, r) {
 function rows(i) {
   tick();
   if (i === NE) {
+    /* the σ still undecided here fix Z; the others make σZ larger.  Orbit–stabilizer gives |G·Z|. */
+    if (symN) {
+      var stab = 1 + symCnt[NE];
+      if (symG % stab) throw new Error('internal error: stabilizer order does not divide |G|');
+      symW = symG / stab;
+    } else symW = 1;
     npos = 0;
     for (var a = 0; a < NE; a++) for (var b = 0; b < NE; b++) if (A[a][b] > 0) { posI[npos] = a; posJ[npos] = b; npos++; }
     stats.matrices++;
@@ -891,10 +928,28 @@ function rows(i) {
       for (var sc = 0; sc < srcC.length; sc++) if (!(srcC[sc] & S)) { hits = false; break; }
       if (!hits) continue;
     }
+    if (symN) {                                    /* lex-least in the G-orbit (see buildSymmetry) */
+      var ca = symAct[i], cpt = symPtr[i], cn = symCnt[i], na = symAct[i + 1], np = symPtr[i + 1], nn = 0, bad = false;
+      for (var t = 0; t < cn; t++) {
+        var gk = ca[t], r0 = cpt[t], inv = symInv[gk], lo = symLo[gk], hi = symHi[gk], st = 0;
+        while (r0 <= i) {
+          var q0 = inv[r0]; if (q0 > i) break;
+          var zr = r0 === i ? S : succm[r0], zq = q0 === i ? S : succm[q0];
+          var bz = lo[zq & 255] | hi[zq >> 8];
+          if (bz !== zr) { st = bz < zr ? -1 : 1; break; }
+          r0++;
+        }
+        if (st < 0) { bad = true; break; }
+        if (st === 0) { na[nn] = gk; np[nn] = r0; nn++; }
+      }
+      if (bad) { stats.symCuts++; continue; }
+      symCnt[i + 1] = nn;
+    }
     if (ver !== cqVer) {                           /* (re)compute the Schur data for the current threshold */
       ver = cqVer; nodeId = ++nodeCounter; prunedT = [];
       haveY = i === 0 || schurSetup(i);
       if (!haveY && confirmRhoGe(i)) return;       /* the fixed rows alone already reach ρ ≥ c */
+      if (srcC && haveY && schurCertAll(i, y, srcC)) { stats.exactChecks++; stats.nodeCerts++; return; }
     }
     var T = S & mask, dec = ds[T] === nodeId ? dv[T] : 0;
     if (dec === 2) continue;                       /* cached: ρ ≥ c (exactly confirmed) */
@@ -1012,8 +1067,8 @@ function onValid(imgs) {
     post({ type: 'improved', cap: curCapLabel, value: algFloat(best) });
   }
   if (leafSt.cmp === 0) {
-    bestMaps++;
-    if (!leafSt.counted) { bestMats++; leafSt.counted = true; }
+    bestMaps += symW;                    /* each map stands for its orbit under the symmetry group */
+    if (!leafSt.counted) { bestMats += symW; leafSt.counted = true; }
     if (!bestExample) {
       bestExample = { phi: Array.from(phi), paths: [], matrix: matrixCopy(), images: imgs };
       for (var e = 0; e < NE; e++) bestExample.paths.push(rp[e][choice[e]].slice());
@@ -1032,7 +1087,7 @@ function setupGraph(g, searchTables) {
   ALLV = (1 << NV) - 1; R = NE - NV + 1;
   A = []; for (var i = 0; i < NE; i++) A.push(new Int32Array(NE));
   Af = new Float64Array(NE * NE);
-  if (searchTables) buildPairMasks();
+  if (searchTables) { buildPairMasks(); buildSymmetry(); }
   phidom = new Int32Array(NV); phi = new Int32Array(NV); domScratch = new Int32Array(NV); ppScratch = new Int32Array(NV);
   lettersFrom = []; for (var v = 0; v < NV; v++) lettersFrom.push([]);
   for (var d = 0; d < 2 * NE; d++) lettersFrom[startOf(d)].push(d);
@@ -1081,6 +1136,66 @@ function buildPairMasks() {
   for (var d = 0; d < NE; d++) { decStamp.push(new Int32Array(1 << (d + 1))); decVal.push(new Int8Array(1 << (d + 1))); schurYs.push(new Float64Array(NE + 1)); }
   Pc = new Int32Array(NE * NV);
   succm = new Int32Array(NE); posI = new Int32Array(NE * NE); posJ = new Int32Array(NE * NE);
+}
+
+/* ------------------------------------------------------------------ symmetry
+   G = the group of edge permutations induced by the automorphisms of Γ.  Conjugating a map by an
+   automorphism σ preserves every property searched for (graph map, train track, irreducible,
+   expanding, homotopy equivalence, stretch) and turns M into σM, (σM)[σe][σe′] = M[e][e′].  The search
+   keeps only 0/1 support patterns Z that are lexicographically least in their G-orbit (rows compared
+   in order, as bitmasks): a partial pattern is cut when some σ already makes σZ smaller.  Each Z′ in
+   the orbit of Z carries as many matrices and maps as Z (σ is a bijection), so every map or matrix
+   found under Z counts |G·Z| = |G| / |Stab Z| times, and the totals are exact. */
+function buildSymmetry() {
+  symN = 0; symG = 1; symW = 1;
+  var perms = [], seen = new Set(), pi = new Int32Array(NV).fill(-1), piInv = new Int32Array(NV).fill(-1);
+  var sig = new Int32Array(NE), used = new Uint8Array(NE), steps = 0, abort = false;
+  function bind(a, x) {
+    if (pi[a] === x) return 1;
+    if (pi[a] !== -1 || piInv[x] !== -1) return 0;
+    pi[a] = x; piInv[x] = a; return 2;
+  }
+  function unbind(a, st) { if (st === 2) { piInv[pi[a]] = -1; pi[a] = -1; } }
+  function go(e) {
+    if (abort) return;
+    if (++steps > 300000) { abort = true; return; }
+    if (e === NE) {
+      var key = sig.join(',');
+      if (!seen.has(key)) { seen.add(key); perms.push(Array.from(sig)); if (perms.length > 2000) abort = true; }
+      return;
+    }
+    var a = src[e], b = tgt[e];
+    for (var e2 = 0; e2 < NE; e2++) {
+      if (used[e2] || (a === b) !== (src[e2] === tgt[e2])) continue;
+      for (var o = 0; o < (a === b ? 1 : 2); o++) {
+        var x = o ? tgt[e2] : src[e2], y = o ? src[e2] : tgt[e2];
+        var s1 = bind(a, x); if (!s1) continue;
+        var s2 = bind(b, y);
+        if (s2) { used[e2] = 1; sig[e] = e2; go(e + 1); used[e2] = 0; unbind(b, s2); }
+        unbind(a, s1);
+        if (abort) return;
+      }
+    }
+  }
+  go(0);
+  if (abort) return;                               /* too large to list: search without the reduction */
+  symG = perms.length;
+  var gens = perms.filter(function (q) { for (var e = 0; e < NE; e++) if (q[e] !== e) return true; return false; });
+  symN = gens.length;
+  symInv = []; symLo = []; symHi = [];
+  for (var k = 0; k < symN; k++) {
+    var q = gens[k], inv = new Int32Array(NE), lo = new Int32Array(256), hi = new Int32Array(256);
+    for (var e3 = 0; e3 < NE; e3++) inv[q[e3]] = e3;
+    for (var m = 0; m < 256; m++) for (var j = 0; j < 8; j++) if ((m >> j) & 1) {
+      if (j < NE) lo[m] |= 1 << q[j];
+      if (j + 8 < NE) hi[m] |= 1 << q[j + 8];
+    }
+    symInv.push(inv); symLo.push(lo); symHi.push(hi);
+  }
+  symAct = []; symPtr = []; symCnt = new Int32Array(NE + 1);
+  for (var d = 0; d <= NE; d++) { symAct.push(new Int32Array(symN)); symPtr.push(new Int32Array(symN)); }
+  for (var t = 0; t < symN; t++) { symAct[0][t] = t; symPtr[0][t] = 0; }
+  symCnt[0] = symN;
 }
 
 /* ------------------------------------------------------------------ proved cases
@@ -1211,7 +1326,7 @@ function run(msg) {
   }
   if (g.src.length > 16 || g.nv > 16) { post({ type: 'error', message: 'At most 16 edges and 16 vertices are supported by the search.' }); return; }
   setupGraph(g, true);
-  stats = { nodes: 0, leaves: 0, tt: 0, valid: 0, matrices: 0, exactChecks: 0, bigintChecks: 0, mod2: 0 };
+  stats = { nodes: 0, leaves: 0, tt: 0, valid: 0, matrices: 0, exactChecks: 0, bigintChecks: 0, mod2: 0, nodeCerts: 0, symCuts: 0 };
   lastPost = Date.now(); runStart = Date.now();
   var caps = capList();
   for (var ci = 0; ci < caps.length; ci++) {
@@ -1245,7 +1360,7 @@ function finish(passInfo) {
     example: ex, rank: R,
     tree: treeEdge.slice(), genOf: genOf.slice(),
     pass: passInfo,
-    stats: { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid, exactChecks: stats.exactChecks }
+    stats: { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid, exactChecks: stats.exactChecks, symmetry: symN ? symG : 1 }
   });
 }
 
@@ -1619,7 +1734,10 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
          m.pass.tt.toLocaleString() + ' irreducible train-track maps, ' + m.pass.valid.toLocaleString() + ' of them homotopy equivalences). ' +
          'Totals over all passes: ' + m.stats.nodes.toLocaleString() + ' nodes, ' + m.stats.exactChecks.toLocaleString() +
          ' exact pruning certificates. Every prune is confirmed by exact integer arithmetic; λ* and the count of maps attaining it ' +
-         'come from exact comparisons of Perron roots.</p></details>';
+         'come from exact comparisons of Perron roots.' +
+         (m.stats.symmetry > 1 ? ' Symmetry: the automorphisms of the graph act on the edges as a group of order ' + m.stats.symmetry +
+          '. The search keeps one 0/1 pattern per orbit and counts each map and matrix found with the size of its orbit, so the totals ' +
+          'are exact (the node, leaf and map counts in this paragraph are for the reduced search).' : '') + '</p></details>';
     out.innerHTML = h;
     var fb = document.getElementById('forceSearch');
     if (fb) fb.addEventListener('click', function () { startRun('search'); });

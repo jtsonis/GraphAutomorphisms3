@@ -1,9 +1,1298 @@
 <!doctype html>
-<html>
-  <head>
-    <title>This is the title of the webpage!</title>
-  </head>
-  <body>
-    <p>This is an example paragraph.</p>
-  </body>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minimal stretch factor of a graph</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e0da;
+    --accent: #2f5d8a; --accent2: #b4472f; --ok: #2d7a46; --warn: #a06a00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  header { padding: 22px 28px 10px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; font-weight: 650; }
+  header p { margin: 0; color: var(--muted); max-width: 900px; }
+  main { display: grid; grid-template-columns: minmax(420px, 640px) minmax(380px, 1fr); gap: 20px; padding: 14px 28px 40px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .panel h2 { margin: 0 0 10px; font-size: 16px; font-weight: 650; }
+  #editor { width: 100%; height: 400px; border: 1px solid var(--line); border-radius: 8px; background: #fdfdfb;
+            cursor: crosshair; user-select: none; touch-action: none; display: block; }
+  .hint { color: var(--muted); font-size: 13px; margin: 6px 0 12px; }
+  textarea { width: 100%; height: 64px; font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+             padding: 8px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  button, select { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid #c9c6bd; background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  #timer { font: 600 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-width: 120px; text-align: right; margin-left: auto; }
+  #timer.running { color: var(--accent); }
+  #parseMsg { font-size: 13px; min-height: 18px; }
+  .err { color: var(--accent2); }
+  .note { color: var(--warn); }
+  .okc { color: var(--ok); }
+  #info { font-size: 13px; color: var(--muted); }
+  #status { font-size: 13px; color: var(--muted); white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #log { font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); max-height: 160px; overflow: auto; }
+  .big { font-size: 20px; font-weight: 650; margin: 6px 0; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  table.mat { border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; margin: 6px 0 10px; }
+  table.mat td, table.mat th { border: 1px solid var(--line); padding: 2px 7px; text-align: center; }
+  table.mat th { background: #f4f2ed; font-weight: 600; }
+  table.mat td.z { color: #c3c0b8; }
+  ul.imgs { list-style: none; padding: 0; margin: 4px 0 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
+  ul.imgs li { padding: 1px 0; }
+  .section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .section h3 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--accent); }
+  .small { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Minimal stretch factor of a graph</h1>
+  <p>Enter a finite connected graph. The page searches, exhaustively and with exact arithmetic, all
+  irreducible expanding train-track homotopy equivalences <i>f</i>&nbsp;:&nbsp;Γ&nbsp;→&nbsp;Γ, and reports
+  the minimal stretch factor λ* (the Perron root of the transition matrix) together with a map
+  attaining it.</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Graph</h2>
+    <svg id="editor" viewBox="0 0 600 400"></svg>
+    <div class="hint">Click empty space: add a vertex. Click a vertex, then another (or the same one again
+      for a loop): add an oriented edge. Drag a vertex to move it. Right-click (or shift-click) a vertex or
+      an edge to delete it.</div>
+    <label for="edges" class="small">Edge list: one <span class="mono">a-b</span> per edge (edge from vertex a to
+      vertex b, vertices numbered from 0). Edge <span class="mono">e<sub>i</sub></span> is the i-th entry.</label>
+    <textarea id="edges" spellcheck="false"></textarea>
+    <div id="parseMsg"></div>
+    <div class="row">
+      <select id="preset">
+        <option value="">Examples…</option>
+        <option value="0-0 0-0">rose R₂</option>
+        <option value="0-1 0-1 0-1">theta graph (3 edges, 2 vertices)</option>
+        <option value="0-0 0-1 1-1">barbell (rank 2)</option>
+        <option value="0-0 0-0 0-0">rose R₃</option>
+        <option value="0-1 0-1 0-1 0-1">onion (4 edges, 2 vertices)</option>
+        <option value="0-0 0-1 0-1 1-1">rank 3: 0-0 0-1 0-1 1-1</option>
+        <option value="0-1 0-1 0-2 0-2 1-2">rank 3: 0-1 0-1 0-2 0-2 1-2</option>
+        <option value="0-1 0-2 0-3 1-2 1-3 2-3">K₄</option>
+        <option value="0-0 0-1 1-2 1-3 2-3 2-3">rank 3: 0-0 0-1 1-2 1-3 2-3 2-3</option>
+        <option value="0-1 1-2 2-0">cycle (rank 1)</option>
+        <option value="0-1 1-2 1-3">tree (rank 0)</option>
+      </select>
+      <button id="layoutBtn" title="Place the vertices on a circle">Re-layout</button>
+      <button id="clearBtn">Clear</button>
+    </div>
+    <div id="info"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="runBtn" class="primary">Compute λ*</button>
+      <button id="stopBtn" disabled>Stop</button>
+      <span id="timer">00:00.0</span>
+    </div>
+    <div id="status"></div>
+  </section>
+  <section class="panel" id="outPanel">
+    <h2>Result</h2>
+    <div id="out"><p class="small">No search run yet.</p></div>
+    <div id="logWrap" class="section" style="display:none"><h3>Search log</h3><div id="log"></div></div>
+  </section>
+</main>
+
+<!-- ======================================================================================
+     Search worker.  Runs in a Web Worker (created from this text), so the page stays responsive.
+
+     WHAT IS SEARCHED.  A valid map is a graph map f : Γ → Γ (vertices to vertices, each edge to a
+     reduced edge path) that is
+       (a) a homotopy equivalence (the induced map on π₁ is an automorphism of F_r),
+       (b) irreducible (transition matrix M irreducible) and expanding (ρ(M) > 1),
+       (c) a train track map (every iterate f^k(e) is reduced).
+     The stretch factor is ρ(M), M[i][j] = number of times f(e_i) crosses e_j (either direction).
+
+     ALGORITHM (complete for ρ < CAP).  For CAP = 1.1, 1.2, …:
+       Enumerate all candidate matrices M row by row.  Row i's support must be a connected edge
+       set containing φ(src e_i), φ(tgt e_i) for some vertex map φ; the parity of row i must make
+       the odd-degree vertices of its counted multigraph exactly {φ(src)} Δ {φ(tgt)}; φ is a CSP
+       kept arc-consistent.  Assigned rows must still reach an unassigned row (else M would be
+       reducible).  Entries start at 1 on the support and increase.  A partial matrix is entrywise
+       ≤ every completion and ρ is monotone, so a node is pruned when ρ(partial) ≥ c, where c is
+       CAP, or (once a valid map of stretch β < CAP is known) a rational number slightly above β.
+       "ρ(P) ≥ c" is decided EXACTLY: c·I − P is a nonsingular M-matrix (ρ(P) < c) iff all its
+       leading principal minors are positive; a floating-point test proposes a prune and BigInt
+       fraction-free (Bareiss) elimination of (a·I − b·P), c = a/b, confirms it.
+       At each leaf: every vertex map φ, every way of writing each row as a reduced path with
+       exactly those edge counts, the train-track test (closure of the taken turns under Df
+       contains no degenerate turn), and the homotopy-equivalence test (Stallings folding of the
+       images of a free basis of π₁ gives the whole free group; free groups are Hopfian).
+       Perron roots are handled exactly: characteristic polynomials over ℤ (Faddeev–LeVerrier in
+       BigInt), Sturm sequences, isolating intervals with dyadic endpoints, and gcd tests for
+       equality.  The first CAP below which a valid map exists gives λ* = the least stretch found,
+       and all maps attaining λ* are counted.
+     ====================================================================================== -->
+<script id="worker-src" type="text/plain">
+'use strict';
+var post = function (m) { postMessage(m); };
+
+/* ------------------------------------------------------------------ BigInt polynomials
+   A polynomial is an array of BigInt, index = degree, no trailing zeros ([] = 0). */
+function pnorm(a) { var n = a.length; while (n > 0 && a[n - 1] === 0n) n--; return a.slice(0, n); }
+function babs(x) { return x < 0n ? -x : x; }
+function bgcd(a, b) { a = babs(a); b = babs(b); while (b) { var t = a % b; a = b; b = t; } return a; }
+function pcontent(a) { var g = 0n; for (var i = 0; i < a.length; i++) g = bgcd(g, a[i]); return g; }
+function pprim(a) {            /* primitive part with positive leading coefficient */
+  a = pnorm(a); if (!a.length) return a;
+  var g = pcontent(a); if (a[a.length - 1] < 0n) g = -g;
+  return a.map(function (c) { return c / g; });
+}
+function pderiv(a) { var r = []; for (var i = 1; i < a.length; i++) r.push(a[i] * BigInt(i)); return pnorm(r); }
+/* pseudo-division: lc(b)^(deg a - deg b + 1) * a = q*b + r */
+function ppdiv(a, b) {
+  a = a.slice(); var db = b.length - 1, lb = b[db], da = a.length - 1;
+  if (da < db) return [[], pnorm(a)];
+  var q = []; for (var t = 0; t <= da - db; t++) q.push(0n);
+  for (var d = da; d >= db; d--) {
+    var la = a[d];
+    for (var i = 0; i < q.length; i++) q[i] *= lb;
+    for (var i2 = 0; i2 <= d; i2++) a[i2] *= lb;
+    q[d - db] += la;
+    for (var i3 = 0; i3 <= db; i3++) a[i3 + d - db] -= la * b[i3];
+  }
+  return [pnorm(q), pnorm(a.slice(0, db))];
+}
+function pgcd(a, b) {          /* primitive gcd over Q[x], as a primitive integer polynomial */
+  a = pprim(a); b = pprim(b);
+  while (b.length) { var r = ppdiv(a, b)[1]; a = b; b = pprim(r); }
+  return pprim(a);
+}
+function psquarefree(p) {
+  p = pprim(p);
+  var g = pgcd(p, pderiv(p));
+  if (g.length <= 1) return p;
+  return pprim(ppdiv(p, g)[0]);
+}
+/* Sturm sequence of a squarefree polynomial */
+function makeSturm(p) {
+  var s = [p, pderiv(p)];
+  while (true) {
+    var a = s[s.length - 2], b = s[s.length - 1];
+    if (b.length <= 1) break;
+    var r = ppdiv(a, b)[1];
+    if (!r.length) break;
+    var lb = b[b.length - 1], kexp = a.length - b.length + 1;
+    var negPow = (lb < 0n) && (kexp % 2 === 1);       /* lc(b)^k < 0 */
+    if (!negPow) r = r.map(function (c) { return -c; }); /* r := -rem * (positive) */
+    var g = pcontent(r); r = r.map(function (c) { return c / g; });
+    s.push(r);
+  }
+  return s;
+}
+/* sign of p(m / 2^k) */
+function evalScaled(p, m, k) {
+  var d = p.length - 1; if (d < 0) return 0n;
+  var D = 1n << BigInt(k), v = p[d], Dp = D;
+  for (var i = d - 1; i >= 0; i--) { v = v * m + p[i] * Dp; Dp *= D; }
+  return v;
+}
+function bsign(x) { return x > 0n ? 1 : (x < 0n ? -1 : 0); }
+function signVar(st, m, k) {
+  var last = 0, v = 0;
+  for (var i = 0; i < st.length; i++) {
+    var s = bsign(evalScaled(st[i], m, k));
+    if (s === 0) continue;
+    if (last !== 0 && s !== last) v++;
+    last = s;
+  }
+  return v;
+}
+function signVarInf(st) {
+  var last = 0, v = 0;
+  for (var i = 0; i < st.length; i++) {
+    var s = bsign(st[i][st[i].length - 1]);
+    if (last !== 0 && s !== last) v++;
+    last = s;
+  }
+  return v;
+}
+
+/* ------------------------------------------------------------------ algebraic numbers
+   alg = the largest real root of a squarefree primitive polynomial `poly`, isolated in the
+   half-open interval (lo/2^k, hi/2^k] which contains no other root of `poly`. */
+function makeAlg(sq, R, key) {
+  var st = makeSturm(sq), vinf = signVarInf(st);
+  var A = { poly: sq, st: st, vinf: vinf, lo: 0n, hi: BigInt(R), k: 0, key: key };
+  while (signVar(st, A.lo, A.k) - vinf > 1) bisect(A);
+  return A;
+}
+function bisect(A) {
+  A.k++; A.lo *= 2n; A.hi *= 2n;
+  var mid = (A.lo + A.hi) / 2n;
+  if (signVar(A.st, mid, A.k) - A.vinf >= 1) A.lo = mid; else A.hi = mid;
+}
+function refine(A, k) { while (A.k < k) bisect(A); }
+function algFloat(A) { return (Number(A.lo) + Number(A.hi)) / 2 / Math.pow(2, A.k); }
+function rationalAlg(a, b) {   /* the rational a/b > 0 (BigInt) as an algebraic number */
+  var p = pprim([-a, b]);
+  return makeAlg(p, Number(a / b) + 1, 'Q:' + p.join(','));
+}
+/* exact comparison: -1, 0, 1 */
+function cmpAlg(A, B) {
+  if (A === B || A.key === B.key) return 0;
+  var K = Math.max(A.k, B.k); refine(A, K); refine(B, K);
+  if (A.hi <= B.lo) return -1;
+  if (B.hi <= A.lo) return 1;
+  var g = pgcd(A.poly, B.poly);
+  if (g.length > 1) {
+    var lo = A.lo > B.lo ? A.lo : B.lo, hi = A.hi < B.hi ? A.hi : B.hi;
+    if (lo < hi) {
+      var st = makeSturm(g);
+      if (signVar(st, lo, K) - signVar(st, hi, K) >= 1) return 0;   /* common root in both intervals */
+    }
+  }
+  while (true) {
+    K += 4; refine(A, K); refine(B, K);
+    if (A.hi <= B.lo) return -1;
+    if (B.hi <= A.lo) return 1;
+  }
+}
+/* certified decimal truncation with `digits` digits after the point */
+function algDecimal(A, digits) {
+  var T = 10n ** BigInt(digits);
+  for (var guard = 0; guard < 400; guard++) {
+    if (evalScaled(A.poly, A.hi, A.k) === 0n) {            /* the root is exactly hi */
+      var t0 = (A.hi * T) >> BigInt(A.k);
+      var exact = ((t0 << BigInt(A.k)) === A.hi * T);
+      return fmtFixed(t0, digits) + (exact ? '' : '…');
+    }
+    var a = (A.lo * T) >> BigInt(A.k), b = (A.hi * T) >> BigInt(A.k);
+    if (a === b) return fmtFixed(a, digits) + '…';
+    refine(A, A.k + 8);
+  }
+  return algFloat(A).toPrecision(digits + 1);
+}
+function fmtFixed(t, digits) {
+  var s = t.toString(); while (s.length <= digits) s = '0' + s;
+  return s.slice(0, s.length - digits) + '.' + s.slice(s.length - digits);
+}
+
+/* characteristic polynomial det(xI - M), Faddeev–LeVerrier in BigInt; index = degree */
+function charpoly(M) {
+  var n = M.length, Ab = M.map(function (r) { return r.map(function (x) { return BigInt(x); }); });
+  var c = []; for (var i = 0; i <= n; i++) c.push(0n); c[n] = 1n;
+  var Mk = []; for (var i1 = 0; i1 < n; i1++) { Mk.push([]); for (var j1 = 0; j1 < n; j1++) Mk[i1].push(0n); }
+  for (var k = 1; k <= n; k++) {
+    var N = [];
+    for (var i2 = 0; i2 < n; i2++) {
+      N.push([]);
+      for (var j2 = 0; j2 < n; j2++) {
+        var s = 0n; for (var l = 0; l < n; l++) if (Ab[i2][l] !== 0n) s += Ab[i2][l] * Mk[l][j2];
+        if (i2 === j2) s += c[n - k + 1];
+        N[i2].push(s);
+      }
+    }
+    Mk = N;
+    var tr = 0n;
+    for (var i3 = 0; i3 < n; i3++) for (var j3 = 0; j3 < n; j3++) if (Ab[i3][j3] !== 0n) tr += Ab[i3][j3] * Mk[j3][i3];
+    c[n - k] = -tr / BigInt(k);
+  }
+  return c;
+}
+
+/* ------------------------------------------------------------------ minimal polynomial
+   Find the monic integer factor g of the (squarefree) characteristic polynomial of least degree
+   having ρ as a root.  Candidates come from numerical roots; every candidate is verified exactly
+   (exact division, and a Sturm count showing that g has a root in ρ's isolating interval). */
+function numRoots(c) {           /* c: Number coefficients, index = degree; Aberth iteration */
+  var d = c.length - 1, a = c.map(function (x) { return x / c[d]; });
+  var R = 1; for (var i = 0; i < d; i++) R = Math.max(R, Math.abs(a[i]));
+  R = Math.min(R + 1, 1e6);
+  var zr = [], zi = [];
+  for (var k = 0; k < d; k++) { var th = 2 * Math.PI * k / d + 0.4; zr.push(R * 0.7 * Math.cos(th)); zi.push(R * 0.7 * Math.sin(th)); }
+  for (var it = 0; it < 2000; it++) {
+    var maxw = 0;
+    for (var k2 = 0; k2 < d; k2++) {
+      var pr = 1, pi = 0, dr = 0, di = 0;                 /* p and p' by Horner */
+      for (var j = d - 1; j >= 0; j--) {
+        var ndr = dr * zr[k2] - di * zi[k2] + pr, ndi = dr * zi[k2] + di * zr[k2] + pi;
+        dr = ndr; di = ndi;
+        var npr = pr * zr[k2] - pi * zi[k2] + a[j], npi = pr * zi[k2] + pi * zr[k2];
+        pr = npr; pi = npi;
+      }
+      var den = dr * dr + di * di; if (den === 0) { den = 1e-300; }
+      var qr = (pr * dr + pi * di) / den, qi = (pi * dr - pr * di) / den;   /* p/p' */
+      var sr = 0, si = 0;
+      for (var m = 0; m < d; m++) if (m !== k2) {
+        var xr = zr[k2] - zr[m], xi = zi[k2] - zi[m], xd = xr * xr + xi * xi;
+        if (xd === 0) xd = 1e-300;
+        sr += xr / xd; si += -xi / xd;
+      }
+      var tr = 1 - (qr * sr - qi * si), ti = -(qr * si + qi * sr), td = tr * tr + ti * ti;
+      if (td === 0) td = 1e-300;
+      var wr = (qr * tr + qi * ti) / td, wi = (qi * tr - qr * ti) / td;
+      zr[k2] -= wr; zi[k2] -= wi;
+      maxw = Math.max(maxw, Math.hypot(wr, wi) / (1 + Math.hypot(zr[k2], zi[k2])));
+    }
+    if (maxw < 1e-15) break;
+  }
+  var out = []; for (var k3 = 0; k3 < d; k3++) out.push([zr[k3], zi[k3]]);
+  return out;
+}
+function minimalFactor(rhoAlg) {
+  var sq = rhoAlg.poly, d = sq.length - 1;
+  if (d <= 1) return sq;
+  var rf = algFloat(rhoAlg);
+  var roots = numRoots(sq.map(function (x) { return Number(x); }));
+  var bi = 0; for (var i = 1; i < d; i++) if (Math.hypot(roots[i][0] - rf, roots[i][1]) < Math.hypot(roots[bi][0] - rf, roots[bi][1])) bi = i;
+  var items = [], used = [];                         /* real linear or conjugate-pair quadratic factors */
+  for (var i2 = 0; i2 < d; i2++) {
+    if (i2 === bi || used[i2]) continue;
+    var r = roots[i2];
+    if (Math.abs(r[1]) < 1e-7 * (1 + Math.abs(r[0]))) { items.push({ deg: 1, f: [-r[0], 1] }); used[i2] = 1; continue; }
+    var best = -1;
+    for (var j = 0; j < d; j++) if (j !== i2 && j !== bi && !used[j]) {
+      if (best < 0 || Math.hypot(roots[j][0] - r[0], roots[j][1] + r[1]) < Math.hypot(roots[best][0] - r[0], roots[best][1] + r[1])) best = j;
+    }
+    if (best < 0) return sq;
+    used[i2] = used[best] = 1;
+    items.push({ deg: 2, f: [r[0] * r[0] + r[1] * r[1], -2 * r[0], 1] });
+  }
+  if (items.length > 20) return sq;
+  var subsets = [];
+  for (var mask = 0; mask < (1 << items.length); mask++) {
+    var dg = 1; for (var t = 0; t < items.length; t++) if ((mask >> t) & 1) dg += items[t].deg;
+    if (dg < d) subsets.push([dg, mask]);
+  }
+  subsets.sort(function (x, y) { return x[0] - y[0]; });
+  for (var si = 0; si < subsets.length; si++) {
+    var msk = subsets[si][1], f = [-rf, 1];
+    for (var t2 = 0; t2 < items.length; t2++) if ((msk >> t2) & 1) f = polyMulF(f, items[t2].f);
+    var ok = true, g = [];
+    for (var c = 0; c < f.length; c++) {
+      var rc = Math.round(f[c]); if (Math.abs(f[c] - rc) > 0.01 || !isFinite(rc)) { ok = false; break; }
+      g.push(BigInt(rc));
+    }
+    if (!ok) continue;
+    g = pnorm(g);
+    if (ppdiv(sq, g)[1].length !== 0) continue;               /* exact: g divides the polynomial */
+    var st = makeSturm(g);
+    if (signVar(st, rhoAlg.lo, rhoAlg.k) - signVar(st, rhoAlg.hi, rhoAlg.k) !== 1) continue; /* exact: ρ is a root of g */
+    return g;
+  }
+  return sq;
+}
+function polyMulF(a, b) {
+  var r = []; for (var i = 0; i < a.length + b.length - 1; i++) r.push(0);
+  for (var i2 = 0; i2 < a.length; i2++) for (var j = 0; j < b.length; j++) r[i2 + j] += a[i2] * b[j];
+  return r;
+}
+/* Irreducibility certificate over Q: factor degree patterns modulo several primes (distinct-
+   degree factorization).  If the only degrees achievable by a factor over Q, intersected over all
+   primes, are 0 and deg g, then g is irreducible. */
+function modp(a, p) { var x = Number(((a % BigInt(p)) + BigInt(p)) % BigInt(p)); return x; }
+function ptrim(a) { var n = a.length; while (n > 0 && a[n - 1] === 0) n--; return a.slice(0, n); }
+function invmod(a, p) { var t = 0, nt = 1, r = p, nr = a % p; while (nr) { var q = Math.floor(r / nr); var tt = t - q * nt; t = nt; nt = tt; var rr = r - q * nr; r = nr; nr = rr; } return ((t % p) + p) % p; }
+function prem_p(a, f, p) {
+  a = ptrim(a.slice()); var df = f.length - 1, inv = invmod(f[df], p);
+  while (a.length - 1 >= df) {
+    var d = a.length - 1, c = (a[d] * inv) % p;
+    for (var i = 0; i <= df; i++) a[i + d - df] = ((a[i + d - df] - c * f[i]) % p + p) % p;
+    a = ptrim(a);
+  }
+  return a;
+}
+function pdivq_p(a, f, p) {
+  a = ptrim(a.slice()); var df = f.length - 1, inv = invmod(f[df], p), q = [];
+  for (var t = 0; t <= a.length - 1 - df; t++) q.push(0);
+  while (a.length - 1 >= df) {
+    var d = a.length - 1, c = (a[d] * inv) % p; q[d - df] = c;
+    for (var i = 0; i <= df; i++) a[i + d - df] = ((a[i + d - df] - c * f[i]) % p + p) % p;
+    a = ptrim(a);
+  }
+  return ptrim(q);
+}
+function pmul_p(a, b, p) {
+  if (!a.length || !b.length) return [];
+  var r = []; for (var i = 0; i < a.length + b.length - 1; i++) r.push(0);
+  for (var i2 = 0; i2 < a.length; i2++) if (a[i2]) for (var j = 0; j < b.length; j++) r[i2 + j] = (r[i2 + j] + a[i2] * b[j]) % p;
+  return ptrim(r);
+}
+function pgcd_p(a, b, p) { a = ptrim(a); b = ptrim(b); while (b.length) { var r = prem_p(a, b, p); a = b; b = r; } if (!a.length) return a; var inv = invmod(a[a.length - 1], p); return a.map(function (c) { return (c * inv) % p; }); }
+function ppowx_p(e, f, p) {     /* x^e mod f */
+  var res = [1], base = prem_p([0, 1], f, p);
+  while (e > 0) { if (e & 1) res = prem_p(pmul_p(res, base, p), f, p); base = prem_p(pmul_p(base, base, p), f, p); e = Math.floor(e / 2); }
+  return res;
+}
+function ppow_p(h, e, f, p) {   /* h^e mod f */
+  var res = [1], base = prem_p(h, f, p);
+  while (e > 0) { if (e & 1) res = prem_p(pmul_p(res, base, p), f, p); base = prem_p(pmul_p(base, base, p), f, p); e = Math.floor(e / 2); }
+  return res;
+}
+function ddfDegrees(gZ, p) {
+  var f = ptrim(gZ.map(function (c) { return modp(c, p); }));
+  if (f.length !== gZ.length) return null;                       /* p divides the leading coeff */
+  var df = [];
+  for (var i = 1; i < f.length; i++) df.push((f[i] * i) % p);
+  if (pgcd_p(f, ptrim(df), p).length > 1) return null;          /* not squarefree mod p */
+  var degs = [], h = [0, 1], i2 = 0;
+  while (f.length - 1 >= 2 * (i2 + 1)) {
+    i2++;
+    h = ppow_p(h, p, f, p);
+    var hx = h.slice(); while (hx.length < 2) hx.push(0); hx[1] = (hx[1] - 1 + p) % p; hx = ptrim(hx);
+    var g = pgcd_p(f, hx, p);
+    if (g.length > 1) {
+      for (var t = 0; t < (g.length - 1) / i2; t++) degs.push(i2);
+      f = pdivq_p(f, g, p); h = prem_p(h, f, p);
+    }
+  }
+  if (f.length > 1) degs.push(f.length - 1);
+  return degs;
+}
+function certifyIrreducible(g) {
+  var d = g.length - 1;
+  if (d <= 1) return true;
+  var full = (1 << (d + 1)) - 1, allowed = full, tried = 0;
+  for (var p = 3; p < 5000 && tried < 120; p += 2) {
+    var isP = true; for (var q = 3; q * q <= p; q += 2) if (p % q === 0) { isP = false; break; }
+    if (!isP) continue;
+    var degs = ddfDegrees(g, p); if (!degs) continue;
+    tried++;
+    var sums = 1; for (var i = 0; i < degs.length; i++) sums |= (sums << degs[i]);
+    allowed &= sums & full;
+    if (allowed === (1 | (1 << d))) return true;
+  }
+  return false;
+}
+
+/* ------------------------------------------------------------------ graph search state */
+var NV, NE, src, tgt, ALLV, R;
+var A, Af;                       /* A: current matrix (array of Int32Array rows) */
+var pm, supl, Pc;                /* pair masks: pm[S*NV+u] = {w : S connected, contains u and w} */
+var succm, posI, posJ, npos;
+var phidom, phi, domScratch, ppScratch;
+var lettersFrom;                 /* lettersFrom[v] = letters d starting at v (d = 2e forward, 2e+1 backward) */
+var rp, choice, cnt, curPath;
+var treeEdge, genOf, rootPath;
+var cq = { a: 0n, b: 1n, f: 0 }; /* prune threshold c = a/b (exact) and its float value */
+var capAlg, best, bestVer, bestMaps, bestMats, bestExample, leafSt;
+var stats, lastPost, runStart, curCapLabel, charCache;
+
+function startOf(d) { return (d & 1) ? tgt[d >> 1] : src[d >> 1]; }
+function endOf(d) { return (d & 1) ? src[d >> 1] : tgt[d >> 1]; }
+
+/* ρ(A) ≥ c ?  Float proposal (pivot ≤ 1e-12), exact BigInt confirmation. */
+function rhoGeFloat(c) {
+  var n = NE, B = Af;
+  for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) B[i * n + j] = (i === j ? c : 0) - A[i][j];
+  for (var k = 0; k < n; k++) {
+    var p = B[k * n + k];
+    if (p <= 1e-12) return true;
+    for (var i2 = k + 1; i2 < n; i2++) {
+      var bik = B[i2 * n + k]; if (bik === 0) continue;
+      var f = bik / p;
+      for (var j2 = k + 1; j2 < n; j2++) B[i2 * n + j2] -= f * B[k * n + j2];
+    }
+  }
+  return false;
+}
+function rhoGeExact(a, b) {
+  var n = NE, M = [];
+  for (var i = 0; i < n; i++) { M.push([]); for (var j = 0; j < n; j++) M[i].push((i === j ? a : 0n) - b * BigInt(A[i][j])); }
+  var prev = 1n;
+  for (var k = 0; k < n; k++) {
+    var p = M[k][k];
+    if (p <= 0n) return true;            /* a leading principal minor of aI - bA is ≤ 0  ⇒  ρ ≥ a/b */
+    for (var i2 = k + 1; i2 < n; i2++) for (var j2 = k + 1; j2 < n; j2++) M[i2][j2] = (M[i2][j2] * p - M[i2][k] * M[k][j2]) / prev;
+    prev = p;
+  }
+  return false;                          /* all leading minors positive  ⇒  ρ < a/b */
+}
+function prune() {
+  if (!rhoGeFloat(cq.f)) return false;
+  stats.exactChecks++;
+  return rhoGeExact(cq.a, cq.b);
+}
+
+function tick() {
+  stats.nodes++;
+  if ((stats.nodes & 2047) === 0) {
+    var t = Date.now();
+    if (t - lastPost > 400) { lastPost = t; postProgress(); }
+  }
+}
+function postProgress() {
+  post({ type: 'progress', cap: curCapLabel, nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt,
+         valid: stats.valid, best: best ? algFloat(best) : null });
+}
+
+/* arc consistency of the vertex-map CSP over rows 0..nr-1 */
+function propagate(nr, dom) {
+  for (var v = 0; v < NV; v++) dom[v] = ALLV;
+  var ch = true;
+  while (ch) {
+    ch = false;
+    for (var r = 0; r < nr; r++) {
+      var a = src[r], b = tgt[r], base = r * NV;
+      if (a === b) {
+        var nd = 0;
+        for (var u = 0; u < NV; u++) if (((dom[a] >> u) & 1) && ((Pc[base + u] >> u) & 1)) nd |= 1 << u;
+        if (nd !== dom[a]) { dom[a] = nd; ch = true; }
+      } else {
+        var na = 0, nb = 0;
+        for (var u2 = 0; u2 < NV; u2++) if ((dom[a] >> u2) & 1) {
+          var W = Pc[base + u2] & dom[b];
+          if (W) { na |= 1 << u2; nb |= W; }
+        }
+        if (na !== dom[a] || nb !== dom[b]) { dom[a] = na; dom[b] = nb; ch = true; }
+      }
+      if (!dom[a] || !dom[b]) return false;
+    }
+  }
+  return true;
+}
+/* pairs (u,w) compatible with the parity of row i's counts, as masks out[u] = {w} */
+function parityPairs(i, out) {
+  var deg = new Int32Array(NV);
+  for (var j = 0; j < NE; j++) { var c = A[i][j]; deg[src[j]] += c; deg[tgt[j]] += c; }
+  var odd = [];
+  for (var v = 0; v < NV; v++) if (deg[v] & 1) { if (odd.length === 2) { out.fill(0); return; } odd.push(v); }
+  out.fill(0);
+  if (odd.length === 1) return;
+  if (odd.length === 0) { for (var u = 0; u < NV; u++) out[u] = 1 << u; }
+  else { out[odd[0]] = 1 << odd[1]; out[odd[1]] = 1 << odd[0]; }
+}
+
+/* all reduced paths from φ(src e_i) to φ(tgt e_i) crossing edge j exactly A[i][j] times */
+function realizeRow(i) {
+  var u = phi[src[i]], w = phi[tgt[i]], tot = 0, deg = new Int32Array(NV);
+  for (var j = 0; j < NE; j++) { var c = A[i][j]; cnt[j] = c; tot += c; deg[src[j]] += c; deg[tgt[j]] += c; }
+  deg[u]++; deg[w]++;
+  for (var v = 0; v < NV; v++) if (deg[v] & 1) return false;
+  rp[i] = []; curPath.length = 0;
+  dfsPath(i, u, w, tot);
+  return rp[i].length > 0;
+}
+function dfsPath(row, v, w, left) {
+  if (left === 0) { if (v === w) rp[row].push(curPath.slice()); return; }
+  var L = lettersFrom[v], last = curPath.length ? curPath[curPath.length - 1] : -1;
+  for (var t = 0; t < L.length; t++) {
+    var d = L[t];
+    if (!cnt[d >> 1] || d === (last ^ 1)) continue;
+    cnt[d >> 1]--; curPath.push(d);
+    dfsPath(row, endOf(d), w, left - 1);
+    curPath.pop(); cnt[d >> 1]++;
+  }
+}
+/* train track test: close the turns taken by the f(e) under Df; no degenerate turn may appear */
+function isTT() {
+  var n2 = 2 * NE, Df = new Int32Array(n2);
+  for (var d = 0; d < n2; d++) {
+    var p = rp[d >> 1][choice[d >> 1]];
+    Df[d] = (d & 1) ? (p[p.length - 1] ^ 1) : p[0];
+  }
+  var seen = new Uint8Array(n2 * n2), st = [];
+  for (var e = 0; e < NE; e++) {
+    var q = rp[e][choice[e]];
+    for (var k = 0; k + 1 < q.length; k++) {
+      var a = q[k] ^ 1, b = q[k + 1];
+      if (a > b) { var t = a; a = b; b = t; }
+      if (!seen[a * n2 + b]) { seen[a * n2 + b] = 1; st.push(a, b); }
+    }
+  }
+  while (st.length) {
+    var y0 = st.pop(), x0 = st.pop();
+    if (x0 === y0) return false;
+    var x = Df[x0], y = Df[y0];
+    if (x > y) { var t2 = x; x = y; y = t2; }
+    if (!seen[x * n2 + y]) { seen[x * n2 + y] = 1; st.push(x, y); }
+  }
+  return true;
+}
+
+/* ---- homotopy equivalence: images of a free basis of π₁(Γ, v0) generate the free group */
+function freeReduce(w) {
+  var s = [];
+  for (var i = 0; i < w.length; i++) { if (s.length && s[s.length - 1] === -w[i]) s.pop(); else s.push(w[i]); }
+  return s;
+}
+function invWord(w) { var r = []; for (var i = w.length - 1; i >= 0; i--) r.push(-w[i]); return r; }
+function letterWord(path) {      /* the word in the generators read off an edge path */
+  var w = [];
+  for (var i = 0; i < path.length; i++) {
+    var d = path[i], e = d >> 1;
+    if (treeEdge[e]) continue;
+    w.push((d & 1) ? -genOf[e] : genOf[e]);
+  }
+  return w;
+}
+function generatorImages() {      /* f_* of each generator, conjugated by a fixed element */
+  var W = [];
+  for (var e = 0; e < NE; e++) {
+    var w = freeReduce(letterWord(rp[e][choice[e]]));
+    W[2 * e] = w; W[2 * e + 1] = invWord(w);
+  }
+  var rootWord = [];
+  for (var v = 0; v < NV; v++) {
+    var acc = []; var P = rootPath[v];
+    for (var i = 0; i < P.length; i++) acc = acc.concat(W[P[i]]);
+    rootWord[v] = freeReduce(acc);
+  }
+  var imgs = [];
+  for (var e2 = 0; e2 < NE; e2++) if (!treeEdge[e2]) {
+    imgs[genOf[e2]] = freeReduce(rootWord[src[e2]].concat(W[2 * e2], invWord(rootWord[tgt[e2]])));
+  }
+  return imgs.slice(1);
+}
+function stallingsFull(words, r) {
+  var parent = [0], adj = [new Map()];
+  function find(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+  var pending = [];
+  function process() {
+    while (pending.length) {
+      var t = pending.pop(), u = find(t[0]), x = t[1], v = find(t[2]);
+      var m = adj[u];
+      if (!m.has(x)) { m.set(x, v); continue; }
+      var w = find(m.get(x));
+      if (w === v) continue;
+      parent[w] = v;                       /* fold: identify v and w */
+      var mw = adj[w]; adj[w] = new Map();
+      mw.forEach(function (tv, lab) { pending.push([v, lab, tv]); });
+      adj[find(u)].set(x, v);
+    }
+  }
+  for (var i = 0; i < words.length; i++) {
+    var wd = words[i]; if (!wd.length) continue;
+    var cur = 0;
+    for (var j = 0; j < wd.length; j++) {
+      var nv;
+      if (j === wd.length - 1) nv = 0; else { nv = parent.length; parent.push(nv); adj.push(new Map()); }
+      pending.push([cur, wd[j], nv], [nv, -wd[j], cur]);
+      process();
+      cur = nv;
+    }
+  }
+  var reps = new Set(); for (var k = 0; k < parent.length; k++) reps.add(find(k));
+  if (reps.size !== 1) return false;
+  var m0 = adj[find(0)];
+  for (var g = 1; g <= r; g++) if (!m0.has(g)) return false;
+  return true;
+}
+
+/* ---- enumeration (port of matenum3) */
+function rows(i) {
+  tick();
+  if (i === NE) {
+    npos = 0;
+    for (var a = 0; a < NE; a++) for (var b = 0; b < NE; b++) if (A[a][b] > 0) { posI[npos] = a; posJ[npos] = b; npos++; }
+    stats.matrices++;
+    weights(0);
+    return;
+  }
+  var full = (1 << NE) - 1;
+  for (var k = 0; k < supl.length; k++) {
+    var S = supl[k];
+    succm[i] = S;
+    if (i + 1 < NE) {
+      var assigned = (1 << (i + 1)) - 1, good = 0, ch = true;
+      for (var r = 0; r <= i; r++) if (succm[r] & ~assigned) good |= 1 << r;
+      while (ch) { ch = false; for (var r2 = 0; r2 <= i; r2++) if (!((good >> r2) & 1) && (succm[r2] & good)) { good |= 1 << r2; ch = true; } }
+      if (good !== assigned) continue;
+    } else {
+      var ok = true;
+      for (var s0 = 0; s0 < NE && ok; s0++) {
+        var seen = 1 << s0, fr = seen;
+        while (fr) { var nw = 0; for (var r3 = 0; r3 < NE; r3++) if ((fr >> r3) & 1) nw |= succm[r3]; fr = nw & ~seen; seen |= nw; }
+        if (seen !== full) ok = false;
+      }
+      if (!ok) continue;
+    }
+    for (var u = 0; u < NV; u++) Pc[i * NV + u] = pm[S * NV + u];
+    if (!propagate(i + 1, domScratch)) continue;
+    for (var j = 0; j < NE; j++) A[i][j] = (S >> j) & 1;
+    if (!prune()) rows(i + 1);
+    for (var j2 = 0; j2 < NE; j2++) A[i][j2] = 0;
+  }
+}
+function weights(k) {
+  tick();
+  if (k === npos) { leaf(); return; }
+  var i = posI[k], j = posJ[k], orig = A[i][j];
+  var last = (k + 1 === npos) || posI[k + 1] !== i;
+  var save = Pc.slice(i * NV, (i + 1) * NV);
+  while (true) {
+    if (!last) weights(k + 1);
+    else {
+      parityPairs(i, ppScratch);
+      var any = 0;
+      for (var u = 0; u < NV; u++) { Pc[i * NV + u] = save[u] & ppScratch[u]; any |= Pc[i * NV + u]; }
+      if (any && propagate(NE, domScratch)) weights(k + 1);
+      for (var u2 = 0; u2 < NV; u2++) Pc[i * NV + u2] = save[u2];
+    }
+    A[i][j] += 1;
+    if (prune()) break;
+  }
+  A[i][j] = orig;
+}
+function leaf() {
+  var tot = 0;
+  for (var i = 0; i < NE; i++) for (var j = 0; j < NE; j++) tot += A[i][j];
+  if (tot <= NE) return;            /* irreducible with entry sum NE is a permutation: ρ = 1 */
+  if (prune()) return;
+  stats.leaves++;
+  if (!propagate(NE, phidom)) return;
+  leafSt = { rho: null, aboveCap: false, ver: -1, cmp: 0, counted: false };
+  phis(0);
+}
+function phis(v) {
+  if (v === NV) {
+    for (var r = 0; r < NE; r++) if (!((Pc[r * NV + phi[src[r]]] >> phi[tgt[r]]) & 1)) return;
+    for (var i = 0; i < NE; i++) if (!realizeRow(i)) return;
+    combos(0);
+    return;
+  }
+  for (var u = 0; u < NV; u++) if ((phidom[v] >> u) & 1) { phi[v] = u; phis(v + 1); }
+}
+function combos(e) {
+  if (e === NE) {
+    if (!isTT()) return;
+    stats.tt++;
+    var imgs = generatorImages();
+    if (!stallingsFull(imgs, R)) return;
+    stats.valid++;
+    onValid(imgs);
+    return;
+  }
+  for (var k = 0; k < rp[e].length; k++) { choice[e] = k; combos(e + 1); }
+}
+function matrixCopy() { return A.map(function (r) { return Array.from(r); }); }
+function perronOf(M) {
+  var cp = charpoly(M), key = cp.join(',');
+  var hit = charCache.get(key);
+  if (hit) return hit;
+  var rmax = 0; for (var i = 0; i < M.length; i++) { var s = 0; for (var j = 0; j < M.length; j++) s += M[i][j]; rmax = Math.max(rmax, s); }
+  var alg = makeAlg(psquarefree(cp), rmax, key);
+  alg.charpoly = cp;
+  charCache.set(key, alg);
+  return alg;
+}
+function onValid(imgs) {
+  if (!leafSt.rho) {
+    leafSt.rho = perronOf(matrixCopy());
+    leafSt.aboveCap = cmpAlg(leafSt.rho, capAlg) >= 0;
+  }
+  if (leafSt.aboveCap) return;           /* only stretch < CAP is covered completely by this pass */
+  if (leafSt.ver !== bestVer) { leafSt.cmp = best ? cmpAlg(leafSt.rho, best) : -1; leafSt.ver = bestVer; }
+  if (leafSt.cmp < 0) {
+    best = leafSt.rho; bestVer++; bestMaps = 0; bestMats = 0; bestExample = null;
+    leafSt.cmp = 0; leafSt.ver = bestVer; leafSt.counted = false;
+    setThresholdFromBest();
+    post({ type: 'improved', cap: curCapLabel, value: algFloat(best) });
+  }
+  if (leafSt.cmp === 0) {
+    bestMaps++;
+    if (!leafSt.counted) { bestMats++; leafSt.counted = true; }
+    if (!bestExample) {
+      bestExample = { phi: Array.from(phi), paths: [], matrix: matrixCopy(), images: imgs };
+      for (var e = 0; e < NE; e++) bestExample.paths.push(rp[e][choice[e]].slice());
+    }
+  }
+}
+/* once a valid map of stretch β is known: prune at a rational c with β < c ≤ CAP */
+function setThresholdFromBest() {
+  var K = Math.max(best.k, 24); refine(best, K);
+  var a = best.hi + 1n, b = 1n << BigInt(K);       /* (hi+1)/2^K > β */
+  if (a * capAlg.b < capAlg.a * b) { cq.a = a; cq.b = b; } else { cq.a = capAlg.a; cq.b = capAlg.b; }
+  cq.f = Number(cq.a) / Number(cq.b);
+}
+
+function setupGraph(g) {
+  NV = g.nv; NE = g.src.length; src = g.src.slice(); tgt = g.tgt.slice();
+  ALLV = (1 << NV) - 1; R = NE - NV + 1;
+  A = []; for (var i = 0; i < NE; i++) A.push(new Int32Array(NE));
+  Af = new Float64Array(NE * NE);
+  pm = new Int32Array((1 << NE) * NV); supl = [];
+  for (var S = 1; S < (1 << NE); S++) {
+    var any = 0;
+    for (var u = 0; u < NV; u++) {
+      var vs = 1 << u, ch = true;
+      while (ch) {
+        ch = false;
+        for (var e = 0; e < NE; e++) if ((S >> e) & 1) {
+          var x = (vs >> src[e]) & 1, y = (vs >> tgt[e]) & 1;
+          if (x !== y) { vs |= (1 << src[e]) | (1 << tgt[e]); ch = true; }
+        }
+      }
+      var ok = true;
+      for (var e2 = 0; e2 < NE; e2++) if (((S >> e2) & 1) && !((vs >> src[e2]) & 1)) ok = false;
+      if (!ok) continue;
+      pm[S * NV + u] = vs; any |= vs;
+    }
+    if (any) supl.push(S);
+  }
+  Pc = new Int32Array(NE * NV);
+  succm = new Int32Array(NE); posI = new Int32Array(NE * NE); posJ = new Int32Array(NE * NE);
+  phidom = new Int32Array(NV); phi = new Int32Array(NV); domScratch = new Int32Array(NV); ppScratch = new Int32Array(NV);
+  lettersFrom = []; for (var v = 0; v < NV; v++) lettersFrom.push([]);
+  for (var d = 0; d < 2 * NE; d++) lettersFrom[startOf(d)].push(d);
+  rp = []; choice = new Int32Array(NE); cnt = new Int32Array(NE); curPath = [];
+  /* spanning tree (BFS from vertex 0) and free basis of π₁(Γ, 0) */
+  treeEdge = []; genOf = []; rootPath = [];
+  var seen = [true]; rootPath[0] = []; var queue = [0];
+  while (queue.length) {
+    var w = queue.shift();
+    for (var t = 0; t < lettersFrom[w].length; t++) {
+      var dd = lettersFrom[w][t], z = endOf(dd);
+      if (!seen[z]) { seen[z] = true; treeEdge[dd >> 1] = true; rootPath[z] = rootPath[w].concat([dd]); queue.push(z); }
+    }
+  }
+  var gi = 0;
+  for (var e3 = 0; e3 < NE; e3++) { if (!treeEdge[e3]) { treeEdge[e3] = false; genOf[e3] = ++gi; } }
+}
+function connected(g) {
+  if (g.nv === 0) return false;
+  var adjv = []; for (var v = 0; v < g.nv; v++) adjv.push([]);
+  for (var e = 0; e < g.src.length; e++) { adjv[g.src[e]].push(g.tgt[e]); adjv[g.tgt[e]].push(g.src[e]); }
+  var seen = [true], st = [0], c = 1;
+  while (st.length) { var x = st.pop(); for (var i = 0; i < adjv[x].length; i++) { var y = adjv[x][i]; if (!seen[y]) { seen[y] = true; c++; st.push(y); } } }
+  return c === g.nv;
+}
+function isBarbell(g) {          /* two vertices, a loop at each, one edge between them */
+  if (g.nv !== 2 || g.src.length !== 3) return false;
+  var loops = [0, 0], bridges = 0;
+  for (var e = 0; e < 3; e++) { if (g.src[e] === g.tgt[e]) loops[g.src[e]]++; else bridges++; }
+  return loops[0] === 1 && loops[1] === 1 && bridges === 1;
+}
+
+/* the list of caps: every pass is complete for stretch < CAP */
+function capList() {
+  var L = [[11n, 10n], [6n, 5n], [13n, 10n], [7n, 5n], [3n, 2n], [8n, 5n], [17n, 10n], [9n, 5n], [2n, 1n],
+           [9n, 4n], [5n, 2n], [3n, 1n], [7n, 2n], [4n, 1n], [5n, 1n], [6n, 1n], [8n, 1n]];
+  var x = 8n; while (L.length < 60) { x = x * 5n / 4n + 1n; L.push([x, 1n]); }
+  return L;
+}
+function fmtCap(c) { return c[1] === 1n ? c[0].toString() : (Number(c[0]) / Number(c[1])).toString(); }
+
+function run(g) {
+  if (!connected(g)) { post({ type: 'error', message: 'The graph is not connected.' }); return; }
+  var r = g.src.length - g.nv + 1;
+  if (r === 0) { post({ type: 'done', kind: 'tree' }); return; }
+  if (r === 1) { post({ type: 'done', kind: 'Z' }); return; }
+  if (isBarbell(g)) { post({ type: 'done', kind: 'barbell' }); return; }
+  if (g.src.length > 16 || g.nv > 16) { post({ type: 'error', message: 'At most 16 edges and 16 vertices are supported.' }); return; }
+  setupGraph(g);
+  charCache = new Map();
+  stats = { nodes: 0, leaves: 0, tt: 0, valid: 0, matrices: 0, exactChecks: 0 };
+  lastPost = Date.now(); runStart = Date.now();
+  var caps = capList();
+  for (var ci = 0; ci < caps.length; ci++) {
+    var c = caps[ci];
+    curCapLabel = fmtCap(c);
+    capAlg = rationalAlg(c[0], c[1]); capAlg.a = c[0]; capAlg.b = c[1];
+    cq.a = c[0]; cq.b = c[1]; cq.f = Number(c[0]) / Number(c[1]);
+    best = null; bestVer = 0; bestMaps = 0; bestMats = 0; bestExample = null;
+    var before = { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid };
+    post({ type: 'pass', cap: curCapLabel });
+    rows(0);
+    var passInfo = { cap: curCapLabel, nodes: stats.nodes - before.nodes, leaves: stats.leaves - before.leaves,
+                     tt: stats.tt - before.tt, valid: stats.valid - before.valid };
+    if (best) { finish(passInfo); return; }
+    post({ type: 'passdone', info: passInfo });
+  }
+  post({ type: 'error', message: 'Gave up after the largest cap.' });
+}
+function polyStr(c) { return c.map(function (x) { return x.toString(); }); }
+function finish(passInfo) {
+  var cp = best.charpoly;
+  var g = minimalFactor(best);
+  var irr = certifyIrreducible(g);
+  var ex = bestExample;
+  post({
+    type: 'done', kind: 'found',
+    lambdaDecimal: algDecimal(best, 15),
+    minpoly: polyStr(g), minpolyIrreducible: irr,
+    charpoly: polyStr(cp),
+    maps: bestMaps, matrices: bestMats,
+    example: ex, rank: R,
+    tree: treeEdge.slice(), genOf: genOf.slice(),
+    pass: passInfo,
+    stats: { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid, exactChecks: stats.exactChecks }
+  });
+}
+
+if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
+  self.onmessage = function (ev) {
+    try { run(ev.data); }
+    catch (err) { post({ type: 'error', message: String(err && err.stack || err) }); }
+  };
+}
+</script>
+
+<script>
+(function () {
+  'use strict';
+  /* ---------------------------------------------------------------- graph model + editor */
+  var svg = document.getElementById('editor');
+  var ta = document.getElementById('edges');
+  var parseMsg = document.getElementById('parseMsg');
+  var info = document.getElementById('info');
+  var verts = [];   /* {x,y} */
+  var edges = [];   /* [a,b] */
+  var selected = -1;
+  var W = 600, H = 400;
+  var NS = 'http://www.w3.org/2000/svg';
+
+  function circlePos(i, n) {
+    if (n === 1) return { x: W / 2, y: H / 2 };
+    var rr = Math.min(W, H) * 0.32, th = -Math.PI / 2 + 2 * Math.PI * i / n;
+    return { x: W / 2 + rr * Math.cos(th), y: H / 2 + rr * Math.sin(th) };
+  }
+  function relayout() { for (var i = 0; i < verts.length; i++) verts[i] = circlePos(i, verts.length); }
+  function graphToText() { return edges.map(function (e) { return e[0] + '-' + e[1]; }).join(' '); }
+  function parseText(s) {
+    var toks = s.split(/[\s,;]+/).filter(function (t) { return t.length; });
+    var es = [], mx = -1;
+    for (var i = 0; i < toks.length; i++) {
+      var m = /^(\d+)-(\d+)$/.exec(toks[i]);
+      if (!m) return { error: 'Cannot read "' + toks[i] + '": write each edge as a-b, e.g. 0-1.' };
+      var a = +m[1], b = +m[2];
+      if (a > 63 || b > 63) return { error: 'Vertex numbers above 63 are not supported.' };
+      es.push([a, b]); mx = Math.max(mx, a, b);
+    }
+    return { edges: es, nv: mx + 1 };
+  }
+  function syncFromText() {
+    var p = parseText(ta.value);
+    if (p.error) { parseMsg.innerHTML = '<span class="err">' + esc(p.error) + '</span>'; return; }
+    parseMsg.textContent = '';
+    var old = verts.length;
+    edges = p.edges;
+    if (p.nv < verts.length) verts.length = p.nv;
+    if (p.nv > old) {
+      if (old === 0) { verts = []; for (var i = 0; i < p.nv; i++) verts.push(null); relayout(); }
+      else for (var j = old; j < p.nv; j++) verts.push(circlePos(j, p.nv));
+    }
+    selected = -1;
+    draw(); updateInfo();
+  }
+  function syncToText() { ta.value = graphToText(); parseMsg.textContent = ''; updateInfo(); }
+
+  function currentGraph() {
+    return { nv: verts.length, src: edges.map(function (e) { return e[0]; }), tgt: edges.map(function (e) { return e[1]; }) };
+  }
+  function isConnected(g) {
+    if (g.nv === 0) return false;
+    var adj = []; for (var v = 0; v < g.nv; v++) adj.push([]);
+    for (var e = 0; e < g.src.length; e++) { adj[g.src[e]].push(g.tgt[e]); adj[g.tgt[e]].push(g.src[e]); }
+    var seen = [true], st = [0], c = 1;
+    while (st.length) { var x = st.pop(); adj[x].forEach(function (y) { if (!seen[y]) { seen[y] = true; c++; st.push(y); } }); }
+    return c === g.nv;
+  }
+  function valences(g) {
+    var val = []; for (var v = 0; v < g.nv; v++) val.push(0);
+    for (var e = 0; e < g.src.length; e++) { val[g.src[e]]++; val[g.tgt[e]]++; }
+    return val;
+  }
+  function updateInfo() {
+    var g = currentGraph();
+    if (!g.nv) { info.innerHTML = 'Empty graph.'; return; }
+    var conn = isConnected(g), rank = g.src.length - g.nv + 1;
+    var s = g.nv + ' vertices, ' + g.src.length + ' edges';
+    if (!conn) s += ' — <span class="err">not connected</span>';
+    else s += ', rank ' + rank + ' (π₁ = F<sub>' + rank + '</sub>)';
+    var val = valences(g), low = [];
+    for (var v = 0; v < g.nv; v++) if (val[v] < 3) low.push('v' + v + ' (valence ' + val[v] + ')');
+    if (conn && low.length) s += '<br><span class="note">Note: vertices of valence &lt; 3: ' + low.join(', ') +
+      '. The search runs on the graph exactly as entered.</span>';
+    if (g.src.length > 12) s += '<br><span class="note">Warning: with more than 12 edges the search can take a very long time.</span>';
+    info.innerHTML = s;
+  }
+
+  function el(name, attrs, parent) {
+    var x = document.createElementNS(NS, name);
+    for (var k in attrs) x.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(x);
+    return x;
+  }
+  function draw() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var gE = el('g', {}, svg), gV = el('g', {}, svg);
+    var cx = 0, cy = 0; verts.forEach(function (p) { cx += p.x; cy += p.y; });
+    if (verts.length) { cx /= verts.length; cy /= verts.length; }
+    var groups = {};
+    edges.forEach(function (e, i) {
+      var key = e[0] === e[1] ? 'L' + e[0] : (Math.min(e[0], e[1]) + '_' + Math.max(e[0], e[1]));
+      (groups[key] = groups[key] || []).push(i);
+    });
+    Object.keys(groups).forEach(function (key) {
+      var list = groups[key];
+      list.forEach(function (ei, k) {
+        var e = edges[ei], P = verts[e[0]], Q = verts[e[1]];
+        var d, mx, my, tx, ty;
+        if (e[0] === e[1]) {
+          var ang = Math.atan2(P.y - cy, P.x - cx); if (verts.length === 1 || (Math.abs(P.x - cx) < 1 && Math.abs(P.y - cy) < 1)) ang = -Math.PI / 2;
+          var m = list.length, spread = Math.min(Math.PI / 3, 2 * Math.PI / (m + 1));
+          var a0 = ang + (k - (m - 1) / 2) * spread;
+          var size = 55, wdt = 0.45;
+          var p1x = P.x + size * Math.cos(a0 - wdt) * 1.25, p1y = P.y + size * Math.sin(a0 - wdt) * 1.25;
+          var p2x = P.x + size * Math.cos(a0 + wdt) * 1.25, p2y = P.y + size * Math.sin(a0 + wdt) * 1.25;
+          d = 'M' + P.x + ',' + P.y + ' C' + p1x + ',' + p1y + ' ' + p2x + ',' + p2y + ' ' + P.x + ',' + P.y;
+          mx = 0.125 * P.x + 0.375 * p1x + 0.375 * p2x + 0.125 * P.x; my = 0.125 * P.y + 0.375 * p1y + 0.375 * p2y + 0.125 * P.y;
+          tx = (p2x - p1x); ty = (p2y - p1y);
+        } else {
+          var a = Math.min(e[0], e[1]), b = Math.max(e[0], e[1]);
+          var A0 = verts[a], B0 = verts[b];
+          var dx = B0.x - A0.x, dy = B0.y - A0.y, L = Math.hypot(dx, dy) || 1;
+          var nx = -dy / L, ny = dx / L, off = (k - (list.length - 1) / 2) * 34;
+          var qx = (P.x + Q.x) / 2 + nx * off * 2, qy = (P.y + Q.y) / 2 + ny * off * 2;
+          d = 'M' + P.x + ',' + P.y + ' Q' + qx + ',' + qy + ' ' + Q.x + ',' + Q.y;
+          mx = 0.25 * P.x + 0.5 * qx + 0.25 * Q.x; my = 0.25 * P.y + 0.5 * qy + 0.25 * Q.y;
+          tx = Q.x - P.x; ty = Q.y - P.y;
+        }
+        var hit = el('path', { d: d, fill: 'none', stroke: 'transparent', 'stroke-width': 14, style: 'cursor:pointer' }, gE);
+        el('path', { d: d, fill: 'none', stroke: '#555', 'stroke-width': 1.8 }, gE);
+        var tl = Math.hypot(tx, ty) || 1, ux = tx / tl, uy = ty / tl;
+        var s = 7;
+        el('polygon', { points: (mx + ux * s) + ',' + (my + uy * s) + ' ' + (mx - ux * s - uy * s * 0.7) + ',' + (my - uy * s + ux * s * 0.7) + ' ' +
+                        (mx - ux * s + uy * s * 0.7) + ',' + (my - uy * s - ux * s * 0.7), fill: '#555' }, gE);
+        var lx = mx - uy * 13, ly = my + ux * 13;
+        var t = el('text', { x: lx, y: ly + 4, 'text-anchor': 'middle', 'font-size': 12, fill: '#2f5d8a', style: 'pointer-events:none' }, gE);
+        t.textContent = 'e' + ei;
+        var del = function (ev) { ev.preventDefault(); ev.stopPropagation(); edges.splice(ei, 1); syncToText(); draw(); };
+        hit.addEventListener('contextmenu', del);
+        hit.addEventListener('pointerdown', function (ev) { if (ev.shiftKey) del(ev); else ev.stopPropagation(); });
+      });
+    });
+    verts.forEach(function (p, i) {
+      var c = el('circle', { cx: p.x, cy: p.y, r: 13, fill: i === selected ? '#2f5d8a' : '#fff', stroke: '#2f5d8a', 'stroke-width': 2, style: 'cursor:grab' }, gV);
+      var t = el('text', { x: p.x, y: p.y + 4, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: i === selected ? '#fff' : '#2f5d8a', style: 'pointer-events:none' }, gV);
+      t.textContent = i;
+      c.addEventListener('pointerdown', function (ev) { vertexDown(ev, i); });
+      c.addEventListener('contextmenu', function (ev) { ev.preventDefault(); ev.stopPropagation(); deleteVertex(i); });
+    });
+  }
+  function svgPoint(ev) {
+    var r = svg.getBoundingClientRect();
+    return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height };
+  }
+  var drag = null;
+  function vertexDown(ev, i) {
+    ev.stopPropagation(); ev.preventDefault();
+    if (ev.button === 2) return;
+    if (ev.shiftKey) { deleteVertex(i); return; }
+    drag = { i: i, start: svgPoint(ev), moved: false };
+    svg.setPointerCapture(ev.pointerId);
+  }
+  svg.addEventListener('pointermove', function (ev) {
+    if (!drag) return;
+    var p = svgPoint(ev);
+    if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 4) return;
+    drag.moved = true;
+    verts[drag.i] = { x: Math.max(15, Math.min(W - 15, p.x)), y: Math.max(15, Math.min(H - 15, p.y)) };
+    draw();
+  });
+  svg.addEventListener('pointerup', function (ev) {
+    if (!drag) return;
+    var d = drag; drag = null;
+    if (d.moved) return;
+    if (selected < 0) selected = d.i;
+    else { edges.push([selected, d.i]); selected = -1; syncToText(); }
+    draw();
+  });
+  svg.addEventListener('pointerdown', function (ev) {
+    if (ev.button !== 0 || ev.shiftKey) return;
+    if (selected >= 0) { selected = -1; draw(); return; }
+    var p = svgPoint(ev);
+    verts.push(p); syncToText(); draw();
+  });
+  svg.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+  function deleteVertex(i) {
+    verts.splice(i, 1);
+    edges = edges.filter(function (e) { return e[0] !== i && e[1] !== i; })
+                 .map(function (e) { return [e[0] > i ? e[0] - 1 : e[0], e[1] > i ? e[1] - 1 : e[1]]; });
+    selected = -1; syncToText(); draw();
+  }
+  ta.addEventListener('input', syncFromText);
+  document.getElementById('preset').addEventListener('change', function (ev) {
+    if (!ev.target.value) return;
+    ta.value = ev.target.value; verts = []; syncFromText(); ev.target.value = '';
+  });
+  document.getElementById('layoutBtn').addEventListener('click', function () { relayout(); draw(); });
+  document.getElementById('clearBtn').addEventListener('click', function () { verts = []; edges = []; selected = -1; syncToText(); draw(); });
+
+  /* ---------------------------------------------------------------- search control */
+  var runBtn = document.getElementById('runBtn'), stopBtn = document.getElementById('stopBtn');
+  var timerEl = document.getElementById('timer'), statusEl = document.getElementById('status');
+  var out = document.getElementById('out'), logEl = document.getElementById('log'), logWrap = document.getElementById('logWrap');
+  var worker = null, t0 = 0, timerId = null, lastPassDone = null, runningGraph = null;
+
+  function fmtTime(ms) {
+    var s = ms / 1000, h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    var core = (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
+    return h ? h + ':' + core : core;
+  }
+  function startTimer() {
+    t0 = performance.now(); timerEl.classList.add('running');
+    timerEl.textContent = fmtTime(0);
+    timerId = setInterval(function () { timerEl.textContent = fmtTime(performance.now() - t0); }, 100);
+  }
+  function stopTimer() {
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    timerEl.textContent = fmtTime(performance.now() - t0);
+    timerEl.classList.remove('running');
+  }
+  function setRunning(on) { runBtn.disabled = on; stopBtn.disabled = !on; ta.disabled = on; }
+  function logLine(s) { logWrap.style.display = ''; var d = document.createElement('div'); d.innerHTML = s; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+  runBtn.addEventListener('click', function () {
+    var p = parseText(ta.value);
+    if (p.error) { parseMsg.innerHTML = '<span class="err">' + esc(p.error) + '</span>'; return; }
+    var g = currentGraph();
+    if (!g.nv || !g.src.length) { out.innerHTML = '<p class="err">Enter a graph first.</p>'; return; }
+    if (!isConnected(g)) { out.innerHTML = '<p class="err">The graph is not connected.</p>'; return; }
+    runningGraph = g; lastPassDone = null;
+    logEl.innerHTML = ''; logWrap.style.display = 'none';
+    out.innerHTML = '<p class="small">Searching…</p>';
+    statusEl.textContent = '';
+    var blob = new Blob([document.getElementById('worker-src').textContent], { type: 'text/javascript' });
+    worker = new Worker(URL.createObjectURL(blob));
+    worker.onmessage = onWorker;
+    worker.onerror = function (e) { finishRun(); out.innerHTML = '<p class="err">Worker error: ' + esc(e.message) + '</p>'; };
+    setRunning(true); startTimer();
+    worker.postMessage(g);
+  });
+  stopBtn.addEventListener('click', function () {
+    if (!worker) return;
+    finishRun();
+    var s = '<p class="note"><b>Stopped by the user.</b> No result.</p>';
+    if (lastPassDone) s += '<p>Certified so far: <b>no valid map has stretch factor &lt; ' + lastPassDone + '</b>.</p>';
+    out.innerHTML = s;
+    statusEl.textContent += '\nstopped.';
+  });
+  function finishRun() {
+    if (worker) { worker.terminate(); worker = null; }
+    stopTimer(); setRunning(false);
+  }
+  function onWorker(ev) {
+    var m = ev.data;
+    if (m.type === 'progress') {
+      statusEl.textContent = 'pass: all maps with λ < ' + m.cap + '\nnodes ' + m.nodes.toLocaleString() + ' · leaf matrices ' + m.leaves.toLocaleString() +
+        ' · irreducible train tracks ' + m.tt.toLocaleString() + ' · valid maps ' + m.valid.toLocaleString() +
+        (m.best !== null ? '\nbest so far in this pass: ' + m.best.toFixed(9) : '');
+    } else if (m.type === 'pass') {
+      statusEl.textContent = 'pass: all maps with λ < ' + m.cap;
+    } else if (m.type === 'improved') {
+      logLine('λ &lt; ' + m.cap + ': valid map with λ ≈ ' + m.value.toFixed(9));
+    } else if (m.type === 'passdone') {
+      lastPassDone = m.info.cap;
+      logLine('λ &lt; ' + m.info.cap + ': no valid map (' + m.info.nodes.toLocaleString() + ' nodes, ' + m.info.tt.toLocaleString() +
+              ' irreducible train tracks, none a homotopy equivalence) — <span class="okc">certified</span>');
+      out.innerHTML = '<p class="small">Searching… certified so far: no valid map has λ &lt; ' + m.info.cap + '.</p>';
+    } else if (m.type === 'error') {
+      finishRun(); out.innerHTML = '<p class="err">' + esc(m.message) + '</p>';
+    } else if (m.type === 'done') {
+      finishRun(); renderDone(m);
+    }
+  }
+
+  /* ---------------------------------------------------------------- rendering */
+  var SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+  function sup(n) { return String(n).split('').map(function (c) { return SUP[c]; }).join(''); }
+  function polyFmt(cs) {     /* cs: decimal strings, index = degree */
+    var s = '';
+    for (var d = cs.length - 1; d >= 0; d--) {
+      var c = BigInt(cs[d]); if (c === 0n) continue;
+      var neg = c < 0n, a = neg ? -c : c;
+      var mono = d === 0 ? '' : (d === 1 ? 'x' : 'x' + sup(d));
+      var coef = (a === 1n && d > 0) ? '' : a.toString();
+      if (s === '') s = (neg ? '−' : '') + coef + mono;
+      else s += (neg ? ' − ' : ' + ') + coef + mono;
+    }
+    return s || '0';
+  }
+  function letter(d) { return ((d & 1) ? 'ē' : 'e') + Math.floor(d / 2); }
+  var GEN = 'abcdefghijklmnopqrstuvwxyz';
+  function genStr(x) { var g = GEN[Math.abs(x) - 1] || ('x' + Math.abs(x)); return x < 0 ? g + '⁻¹' : g; }
+  function wordStr(w) { return w.length ? w.map(genStr).join(' ') : '1'; }
+
+  function renderDone(m) {
+    var g = runningGraph;
+    if (m.kind === 'tree') {
+      out.innerHTML = '<p class="big">λ* = NaN</p><p>The graph is a tree (rank 0, π₁ trivial). A reduced edge path in a finite tree has ' +
+        'length at most its diameter, so no map can be an expanding train track: <b>there is no valid map</b>.</p>';
+      return;
+    }
+    if (m.kind === 'Z') {
+      out.innerHTML = '<p class="big">π₁(Γ) ≅ ℤ — search stopped</p><p>The graph has rank 1. Every homotopy equivalence induces ' +
+        'an automorphism of ℤ, i.e. multiplication by ±1, so it has stretch factor 1: the image of the embedded circle is again ' +
+        'a loop of the same length. There is no expanding map, and the search is not run.</p>';
+      return;
+    }
+    if (m.kind === 'barbell') {
+      out.innerHTML = '<p class="big">λ* = NaN</p><p>This is the rank-2 barbell (a loop at each of two vertices joined by an edge). ' +
+        'It carries <b>no</b> irreducible expanding train-track homotopy equivalence, by a proof rather than a search: ' +
+        'with basepoint v₀ and π₁ = ⟨x = a, y = c b c̄⟩, the commutator loop γ = a c b c̄ ā c b̄ c̄ uses only the four turns ' +
+        'at the bridge, all of which become legal for an irreducible expanding train track, so the cyclically reduced length of ' +
+        'f<sup>k</sup>(γ) is unbounded; but every automorphism of F₂ maps [x, y] to a conjugate of [x, y]<sup>±1</sup> ' +
+        '(Nielsen), which has cyclically reduced length 8. (Details: SECOND_SEARCH_NOTES.md of the earlier search repository.)</p>';
+      return;
+    }
+    var ex = m.example, n = g.src.length;
+    var h = '';
+    h += '<p class="big">λ* ≈ ' + m.lambdaDecimal + '</p>';
+    h += '<p>λ* is the largest real root of <span class="mono">' + polyFmt(m.minpoly) + '</span>' +
+         (m.minpolyIrreducible ? ' — its minimal polynomial (irreducibility certified by factorization patterns modulo primes).'
+                               : ' (a factor of the characteristic polynomial; irreducibility not certified).') + '</p>';
+    h += '<p class="small">Exhaustive: every irreducible expanding train-track homotopy equivalence of this graph has stretch ' +
+         'factor ≥ λ*. The digits shown are certified (exact interval arithmetic).</p>';
+    h += '<p><b>' + m.maps.toLocaleString() + '</b> map' + (m.maps === 1 ? '' : 's') + ' and <b>' + m.matrices.toLocaleString() +
+         '</b> transition matri' + (m.matrices === 1 ? 'x' : 'ces') + ' attain λ*.</p>';
+
+    h += '<div class="section"><h3>A map attaining λ*</h3>';
+    h += '<p class="small">Vertex map</p><ul class="imgs">';
+    for (var v = 0; v < g.nv; v++) h += '<li>v' + v + ' ↦ v' + ex.phi[v] + '</li>';
+    h += '</ul><p class="small">Edge images (e<sub>i</sub> runs from its first to its second vertex; ē<sub>i</sub> is e<sub>i</sub> reversed)</p><ul class="imgs">';
+    for (var e = 0; e < n; e++) h += '<li>e' + e + ' (' + g.src[e] + '→' + g.tgt[e] + ') ↦ ' + ex.paths[e].map(letter).join(' ') + '</li>';
+    h += '</ul>';
+    h += '<p class="small">Checked: graph map, train track (no illegal turn is ever taken), irreducible, expanding, and a homotopy ' +
+         'equivalence (the images of a free basis of π₁ fold, by Stallings folding, to the whole free group).</p></div>';
+
+    var treeEdges = [], gens = [];
+    for (var e2 = 0; e2 < n; e2++) { if (m.tree[e2]) treeEdges.push('e' + e2); else gens.push(e2); }
+    h += '<div class="section"><h3>The induced automorphism of π₁(Γ, v0) ≅ F<sub>' + m.rank + '</sub></h3>';
+    h += '<p class="small">Spanning tree: ' + (treeEdges.length ? treeEdges.join(', ') : '(the single vertex)') + '. Free basis: ' +
+         gens.map(function (e3) { return genStr(m.genOf[e3]) + ' = loop through e' + e3; }).join(', ') +
+         '. Images (up to one fixed conjugation, i.e. as an outer automorphism):</p><ul class="imgs">';
+    for (var k = 0; k < gens.length; k++) h += '<li>' + genStr(k + 1) + ' ↦ ' + wordStr(ex.images[k]) + '</li>';
+    h += '</ul></div>';
+
+    h += '<div class="section"><h3>Transition matrix</h3><p class="small">Row e<sub>i</sub>, column e<sub>j</sub>: number of times f(e<sub>i</sub>) crosses e<sub>j</sub>.</p>';
+    h += '<table class="mat"><tr><th></th>';
+    for (var j = 0; j < n; j++) h += '<th>e' + j + '</th>';
+    h += '</tr>';
+    for (var i = 0; i < n; i++) {
+      h += '<tr><th>e' + i + '</th>';
+      for (var j2 = 0; j2 < n; j2++) { var x = ex.matrix[i][j2]; h += '<td' + (x ? '' : ' class="z"') + '>' + x + '</td>'; }
+      h += '</tr>';
+    }
+    h += '</table><p class="small">Characteristic polynomial: <span class="mono">' + polyFmt(m.charpoly) + '</span></p></div>';
+
+    h += '<details><summary>Search details</summary><p class="small">Final pass: all maps with λ &lt; ' + m.pass.cap + ' (' +
+         m.pass.nodes.toLocaleString() + ' search nodes, ' + m.pass.leaves.toLocaleString() + ' leaf matrices, ' +
+         m.pass.tt.toLocaleString() + ' irreducible train-track maps, ' + m.pass.valid.toLocaleString() + ' of them homotopy equivalences). ' +
+         'Totals over all passes: ' + m.stats.nodes.toLocaleString() + ' nodes, ' + m.stats.exactChecks.toLocaleString() +
+         ' exact pruning certificates. Every prune is confirmed by exact integer arithmetic; λ* and the count of maps attaining it ' +
+         'come from exact comparisons of Perron roots.</p></details>';
+    out.innerHTML = h;
+  }
+
+  /* initial graph */
+  ta.value = '0-1 0-1 0-1';
+  syncFromText();
+})();
+</script>
+</body>
 </html>

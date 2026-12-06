@@ -841,7 +841,8 @@ function stallingsFull(words, r) {
       parent[w] = v;                       /* fold: identify v and w */
       var mw = adj[w]; adj[w] = new Map();
       mw.forEach(function (tv, lab) { pending.push([v, lab, tv]); });
-      adj[find(u)].set(x, v);
+      /* u's x-edge still points at w, now inside v; if u = w that edge is among those re-queued.
+         (Writing adj[v][x] here would overwrite an x-edge of v without folding it.) */
     }
   }
   for (var i = 0; i < words.length; i++) {

@@ -48,6 +48,8 @@
   .section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
   .section h3 { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
   details { margin-top: 10px; }
+  .proofbox { background: #eef4ea; border: 1px solid #b9d3ad; color: #2d5a1f; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-weight: 600; }
+  .proofbox a { color: inherit; }
   summary { cursor: pointer; color: var(--accent); }
   .small { font-size: 13px; color: var(--muted); }
 </style>
@@ -339,11 +341,17 @@ function numRoots(c) {           /* c: Number coefficients, index = degree; Aber
   return out;
 }
 function minimalFactor(rhoAlg) {
-  var sq = rhoAlg.poly, d = sq.length - 1;
+  var sq = rhoAlg.poly;
+  refine(rhoAlg, 60);
+  [[0n, 1n], [-1n, 1n], [1n, 1n]].forEach(function (lin) {      /* ρ > 1 is not 0, 1 or −1: strip x, x − 1, x + 1 */
+    while (sq.length > 2) { var qr = ppdiv(sq, lin); if (qr[1].length) break; sq = pprim(qr[0]); }
+  });
+  var d = sq.length - 1;
   if (d <= 1) return sq;
   var rf = algFloat(rhoAlg);
   var roots = numRoots(sq.map(function (x) { return Number(x); }));
   var bi = 0; for (var i = 1; i < d; i++) if (Math.hypot(roots[i][0] - rf, roots[i][1]) < Math.hypot(roots[bi][0] - rf, roots[bi][1])) bi = i;
+  rf = roots[bi][0];
   var items = [], used = [];                         /* real linear or conjugate-pair quadratic factors */
   for (var i2 = 0; i2 < d; i2++) {
     if (i2 === bi || used[i2]) continue;
@@ -357,7 +365,7 @@ function minimalFactor(rhoAlg) {
     used[i2] = used[best] = 1;
     items.push({ deg: 2, f: [r[0] * r[0] + r[1] * r[1], -2 * r[0], 1] });
   }
-  if (items.length > 20) return sq;
+  if (items.length > 16) return sq;
   var subsets = [];
   for (var mask = 0; mask < (1 << items.length); mask++) {
     var dg = 1; for (var t = 0; t < items.length; t++) if ((mask >> t) & 1) dg += items[t].deg;
@@ -451,6 +459,7 @@ function ddfDegrees(gZ, p) {
 function certifyIrreducible(g) {
   var d = g.length - 1;
   if (d <= 1) return true;
+  if (d > 28) return false;
   var full = (1 << (d + 1)) - 1, allowed = full, tried = 0;
   for (var p = 3; p < 5000 && tried < 120; p += 2) {
     var isP = true; for (var q = 3; q * q <= p; q += 2) if (p % q === 0) { isP = false; break; }
@@ -805,11 +814,30 @@ function setThresholdFromBest() {
   cq.f = Number(cq.a) / Number(cq.b);
 }
 
-function setupGraph(g) {
+function setupGraph(g, searchTables) {
   NV = g.nv; NE = g.src.length; src = g.src.slice(); tgt = g.tgt.slice();
   ALLV = (1 << NV) - 1; R = NE - NV + 1;
   A = []; for (var i = 0; i < NE; i++) A.push(new Int32Array(NE));
   Af = new Float64Array(NE * NE);
+  if (searchTables) buildPairMasks();
+  phidom = new Int32Array(NV); phi = new Int32Array(NV); domScratch = new Int32Array(NV); ppScratch = new Int32Array(NV);
+  lettersFrom = []; for (var v = 0; v < NV; v++) lettersFrom.push([]);
+  for (var d = 0; d < 2 * NE; d++) lettersFrom[startOf(d)].push(d);
+  rp = []; choice = new Int32Array(NE); cnt = new Int32Array(NE); curPath = [];
+  /* spanning tree (BFS from vertex 0) and free basis of π₁(Γ, 0) */
+  treeEdge = []; genOf = []; rootPath = [];
+  var seen = [true]; rootPath[0] = []; var queue = [0];
+  while (queue.length) {
+    var w = queue.shift();
+    for (var t = 0; t < lettersFrom[w].length; t++) {
+      var dd = lettersFrom[w][t], z = endOf(dd);
+      if (!seen[z]) { seen[z] = true; treeEdge[dd >> 1] = true; rootPath[z] = rootPath[w].concat([dd]); queue.push(z); }
+    }
+  }
+  var gi = 0;
+  for (var e3 = 0; e3 < NE; e3++) { if (!treeEdge[e3]) { treeEdge[e3] = false; genOf[e3] = ++gi; } }
+}
+function buildPairMasks() {
   pm = new Int32Array((1 << NE) * NV); supl = [];
   for (var S = 1; S < (1 << NE); S++) {
     var any = 0;
@@ -831,22 +859,97 @@ function setupGraph(g) {
   }
   Pc = new Int32Array(NE * NV);
   succm = new Int32Array(NE); posI = new Int32Array(NE * NE); posJ = new Int32Array(NE * NE);
-  phidom = new Int32Array(NV); phi = new Int32Array(NV); domScratch = new Int32Array(NV); ppScratch = new Int32Array(NV);
-  lettersFrom = []; for (var v = 0; v < NV; v++) lettersFrom.push([]);
-  for (var d = 0; d < 2 * NE; d++) lettersFrom[startOf(d)].push(d);
-  rp = []; choice = new Int32Array(NE); cnt = new Int32Array(NE); curPath = [];
-  /* spanning tree (BFS from vertex 0) and free basis of π₁(Γ, 0) */
-  treeEdge = []; genOf = []; rootPath = [];
-  var seen = [true]; rootPath[0] = []; var queue = [0];
-  while (queue.length) {
-    var w = queue.shift();
-    for (var t = 0; t < lettersFrom[w].length; t++) {
-      var dd = lettersFrom[w][t], z = endOf(dd);
-      if (!seen[z]) { seen[z] = true; treeEdge[dd >> 1] = true; rootPath[z] = rootPath[w].concat([dd]); queue.push(z); }
-    }
+}
+
+/* ------------------------------------------------------------------ proved cases
+   Graphs whose minimal stretch factor is a theorem of this repository:
+     n-rose (n ≥ 3)    RoseTheorem.lean   λ* = largest root of xⁿ − x − 1
+     n-onion (n ≥ 3)   OnionTheorem.lean  λ* = largest root of xⁿ − 2x − 1
+     K₄                Tetrahedron.lean   λ* = plastic number, root of x³ − x − 1
+   The minimizing map from the Lean file is transported to the user's labelling and orientation
+   and then re-verified here exactly (graph map, train track, irreducible, homotopy equivalence,
+   Perron root equal to the stated root).  If any check fails, the exhaustive search runs instead.
+   Letters: (e, forward) = 2e, (e, backward) = 2e + 1. */
+function theoremCase(g) {
+  var n = g.src.length, e, id = [], zero = [];
+  for (e = 0; e < n; e++) { id.push(e); zero.push(0); }
+  if (g.nv === 1 && n >= 3) {
+    var pr = [];
+    for (e = 0; e < n; e++) pr.push(e + 1 < n ? [2 * (e + 1)] : [0, 2]);   /* eᵢ ↦ eᵢ₊₁, eₙ₋₁ ↦ e₀ e₁ */
+    var polyR = [-1n, -1n]; for (e = 2; e < n; e++) polyR.push(0n); polyR.push(1n);
+    return { file: 'RoseTheorem.lean', family: n + '-rose', poly: polyR,
+             phi: [0], paths: pr, sigma: [0], tau: id, flip: zero };
   }
-  var gi = 0;
-  for (var e3 = 0; e3 < NE; e3++) { if (!treeEdge[e3]) { treeEdge[e3] = false; genOf[e3] = ++gi; } }
+  var noLoops = true; for (e = 0; e < n; e++) if (g.src[e] === g.tgt[e]) noLoops = false;
+  if (g.nv === 2 && n >= 3 && noLoops) {
+    var po = [], fl = [];
+    for (e = 0; e < n; e++) { po.push(e + 1 < n ? [2 * (e + 1)] : [2, 1, 2]); fl.push(g.src[e] === 0 ? 0 : 1); } /* eₙ₋₁ ↦ e₁ ē₀ e₁ */
+    var polyO = [-1n, -2n]; for (e = 2; e < n; e++) polyO.push(0n); polyO.push(1n);
+    return { file: 'OnionTheorem.lean', family: n + '-onion', poly: polyO,
+             phi: [0, 1], paths: po, sigma: [0, 1], tau: id, flip: fl };
+  }
+  if (g.nv === 4 && n === 6 && noLoops) {
+    var ls = [0, 1, 2, 3, 3, 3], lt = [1, 2, 0, 0, 1, 2], tau = [], flip = [], used = [];
+    for (var le = 0; le < 6; le++) {
+      var found = -1;
+      for (e = 0; e < 6; e++) if (!used[e] && ((g.src[e] === ls[le] && g.tgt[e] === lt[le]) || (g.src[e] === lt[le] && g.tgt[e] === ls[le]))) { found = e; break; }
+      if (found < 0) return null;                                    /* not K₄ */
+      used[found] = true; tau.push(found); flip.push(g.src[found] === ls[le] ? 0 : 1);
+    }
+    return { file: 'Tetrahedron.lean', family: 'K₄', poly: [-1n, -1n, 0n, 1n],
+             phi: [1, 2, 0, 3], paths: [[2], [4], [7, 8], [8], [10], [8, 1]],
+             sigma: [0, 1, 2, 3], tau: tau, flip: flip };
+  }
+  return null;
+}
+/* transport the Lean map to the user's graph, verify it exactly, and report */
+function tryTheorem(g) {
+  var L = theoremCase(g);
+  if (!L) return false;
+  var T = function (d) { var e = d >> 1; return 2 * L.tau[e] + ((d & 1) ^ L.flip[e]); };
+  for (var v = 0; v < NV; v++) phi[L.sigma[v]] = L.sigma[L.phi[v]];
+  for (var e = 0; e < NE; e++) {
+    var p = L.paths[e].map(T);
+    if (L.flip[e]) p = p.reverse().map(function (d) { return d ^ 1; });
+    rp[L.tau[e]] = [p]; choice[L.tau[e]] = 0;
+  }
+  var fail = function (why) { post({ type: 'note', message: 'Proved case ' + L.family + ': verification failed (' + why + '); running the search instead.' }); return false; };
+  for (var e2 = 0; e2 < NE; e2++) {                        /* graph map with reduced edge paths */
+    var q = rp[e2][0], at = phi[src[e2]];
+    if (!q.length) return fail('empty image');
+    for (var k = 0; k < q.length; k++) {
+      if (startOf(q[k]) !== at) return fail('not a path');
+      if (k && q[k] === (q[k - 1] ^ 1)) return fail('not reduced');
+      at = endOf(q[k]);
+    }
+    if (at !== phi[tgt[e2]]) return fail('wrong endpoint');
+    for (var j = 0; j < NE; j++) A[e2][j] = 0;
+    for (var k2 = 0; k2 < q.length; k2++) A[e2][q[k2] >> 1]++;
+  }
+  for (var s0 = 0; s0 < NE; s0++) {                        /* irreducible */
+    var seen = [], st = [s0], c = 0; seen[s0] = true;
+    while (st.length) { var x = st.pop(); c++; for (var y = 0; y < NE; y++) if (A[x][y] && !seen[y]) { seen[y] = true; st.push(y); } }
+    if (c !== NE) return fail('not irreducible');
+  }
+  if (!isTT()) return fail('not a train track');
+  var imgs = generatorImages();
+  if (!stallingsFull(imgs, R)) return fail('not a homotopy equivalence');
+  best = perronOf(matrixCopy());
+  var th = makeAlg(psquarefree(L.poly), 2, 'T:' + L.poly.join(','));
+  if (cmpAlg(best, th) !== 0) return fail('Perron root differs from the theorem');
+  if (cmpAlg(best, rationalAlg(1n, 1n)) <= 0) return fail('not expanding');
+  var g2 = minimalFactor(th);
+  var ex = { phi: Array.from(phi), paths: [], matrix: matrixCopy(), images: imgs };
+  for (var e3 = 0; e3 < NE; e3++) ex.paths.push(rp[e3][0].slice());
+  post({
+    type: 'done', kind: 'theorem', file: L.file, family: L.family,
+    lambdaDecimal: algDecimal(best, 15),
+    minpoly: polyStr(g2), minpolyIrreducible: certifyIrreducible(g2),
+    charpoly: polyStr(best.charpoly),
+    maps: null, matrices: null, example: ex, rank: R,
+    tree: treeEdge.slice(), genOf: genOf.slice(), canSearch: NE <= 16 && NV <= 16
+  });
+  return true;
 }
 function connected(g) {
   if (g.nv === 0) return false;
@@ -872,15 +975,20 @@ function capList() {
 }
 function fmtCap(c) { return c[1] === 1n ? c[0].toString() : (Number(c[0]) / Number(c[1])).toString(); }
 
-function run(g) {
+function run(msg) {
+  var g = msg.graph || msg, mode = msg.mode || 'auto';
   if (!connected(g)) { post({ type: 'error', message: 'The graph is not connected.' }); return; }
   var r = g.src.length - g.nv + 1;
   if (r === 0) { post({ type: 'done', kind: 'tree' }); return; }
   if (r === 1) { post({ type: 'done', kind: 'Z' }); return; }
   if (isBarbell(g)) { post({ type: 'done', kind: 'barbell' }); return; }
-  if (g.src.length > 16 || g.nv > 16) { post({ type: 'error', message: 'At most 16 edges and 16 vertices are supported.' }); return; }
-  setupGraph(g);
   charCache = new Map();
+  if (mode !== 'search' && g.src.length <= 30 && g.nv <= 30) {
+    setupGraph(g, false);
+    if (tryTheorem(g)) return;
+  }
+  if (g.src.length > 16 || g.nv > 16) { post({ type: 'error', message: 'At most 16 edges and 16 vertices are supported by the search.' }); return; }
+  setupGraph(g, true);
   stats = { nodes: 0, leaves: 0, tt: 0, valid: 0, matrices: 0, exactChecks: 0 };
   lastPost = Date.now(); runStart = Date.now();
   var caps = capList();
@@ -1144,7 +1252,8 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
   function logLine(s) { logWrap.style.display = ''; var d = document.createElement('div'); d.innerHTML = s; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; }
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
 
-  runBtn.addEventListener('click', function () {
+  runBtn.addEventListener('click', function () { startRun('auto'); });
+  function startRun(mode) {
     var p = parseText(ta.value);
     if (p.error) { parseMsg.innerHTML = '<span class="err">' + esc(p.error) + '</span>'; return; }
     var g = currentGraph();
@@ -1159,8 +1268,8 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     worker.onmessage = onWorker;
     worker.onerror = function (e) { finishRun(); out.innerHTML = '<p class="err">Worker error: ' + esc(e.message) + '</p>'; };
     setRunning(true); startTimer();
-    worker.postMessage(g);
-  });
+    worker.postMessage({ graph: g, mode: mode });
+  }
   stopBtn.addEventListener('click', function () {
     if (!worker) return;
     finishRun();
@@ -1188,6 +1297,8 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
       logLine('λ &lt; ' + m.info.cap + ': no valid map (' + m.info.nodes.toLocaleString() + ' nodes, ' + m.info.tt.toLocaleString() +
               ' irreducible train tracks, none a homotopy equivalence) — <span class="okc">certified</span>');
       out.innerHTML = '<p class="small">Searching… certified so far: no valid map has λ &lt; ' + m.info.cap + '.</p>';
+    } else if (m.type === 'note') {
+      logLine(esc(m.message));
     } else if (m.type === 'error') {
       finishRun(); out.innerHTML = '<p class="err">' + esc(m.message) + '</p>';
     } else if (m.type === 'done') {
@@ -1235,12 +1346,22 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     }
     var ex = m.example, n = g.src.length;
     var h = '';
+    if (m.kind === 'theorem') {
+      h += '<div class="proofbox">Proof in <a href="https://github.com/jtsonis/GraphAutomorphisms3/blob/main/' + m.file +
+           '" target="_blank" rel="noopener">' + m.file + '</a> on GitHub.</div>';
+    }
     h += '<p class="big">λ* ≈ ' + m.lambdaDecimal + '</p>';
     h += '<p>λ* is the largest real root of <span class="mono">' + polyFmt(m.minpoly) + '</span>' +
          (m.minpolyIrreducible ? ' which is its minimal polynomial.'
                                : ' (a factor of the characteristic polynomial; irreducibility not certified).') + '</p>';
-    h += '<p><b>' + m.maps.toLocaleString() + '</b> map' + (m.maps === 1 ? '' : 's') + ' and <b>' + m.matrices.toLocaleString() +
-         '</b> transition matri' + (m.matrices === 1 ? 'x' : 'ces') + ' attain λ*.</p>';
+    if (m.kind === 'theorem') {
+      h += '<p class="small">The ' + esc(m.family) + ' is covered by a theorem, so the exhaustive search was not run and the maps attaining λ* ' +
+           'were not counted. The map below is the minimizer from the Lean file, re-verified on this graph.' +
+           (m.canSearch ? ' <button id="forceSearch">Run the exhaustive search anyway</button>' : '') + '</p>';
+    } else {
+      h += '<p><b>' + m.maps.toLocaleString() + '</b> map' + (m.maps === 1 ? '' : 's') + ' and <b>' + m.matrices.toLocaleString() +
+           '</b> transition matri' + (m.matrices === 1 ? 'x' : 'ces') + ' attain λ*.</p>';
+    }
 
     h += '<div class="section"><h3>A map attaining λ*</h3>';
     h += '<p class="small">Vertex map</p><ul class="imgs">';
@@ -1271,13 +1392,15 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     }
     h += '</table><p class="small">Characteristic polynomial: <span class="mono">' + polyFmt(m.charpoly) + '</span></p></div>';
 
-    h += '<details><summary>Search details</summary><p class="small">Final pass: all maps with λ &lt; ' + m.pass.cap + ' (' +
+    if (m.kind === 'found') h += '<details><summary>Search details</summary><p class="small">Final pass: all maps with λ &lt; ' + m.pass.cap + ' (' +
          m.pass.nodes.toLocaleString() + ' search nodes, ' + m.pass.leaves.toLocaleString() + ' leaf matrices, ' +
          m.pass.tt.toLocaleString() + ' irreducible train-track maps, ' + m.pass.valid.toLocaleString() + ' of them homotopy equivalences). ' +
          'Totals over all passes: ' + m.stats.nodes.toLocaleString() + ' nodes, ' + m.stats.exactChecks.toLocaleString() +
          ' exact pruning certificates. Every prune is confirmed by exact integer arithmetic; λ* and the count of maps attaining it ' +
          'come from exact comparisons of Perron roots.</p></details>';
     out.innerHTML = h;
+    var fb = document.getElementById('forceSearch');
+    if (fb) fb.addEventListener('click', function () { startRun('search'); });
   }
 
   /* initial graph */

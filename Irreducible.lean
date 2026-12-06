@@ -19,6 +19,7 @@ A transition matrix `A : Matrix ι ι ℕ` is called irreducible when its real c
 * `isIrreducible_nat_iff`: irreducibility of the real cast is the walk condition
   `∀ i j, ∃ k > 0, 0 < (A ^ k) i j` on the `ℕ`-matrix itself
 * `perronRoot_spec`, `perronRoot_unique`, `perronRoot_congr`
+* `perronRoot_mono`: `M₁ ≤ M₂` entrywise implies `perronRoot M₁ ≤ perronRoot M₂`
 -/
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -91,5 +92,22 @@ lemma perronRoot_congr {A B : Matrix ι ι ℕ} (h : A = B)
     (hA : (A.map (Nat.cast : ℕ → ℝ)).IsIrreducible) :
     perronRoot A hA = perronRoot B (h ▸ hA) := by
   subst h; rfl
+
+/-! ### Monotonicity -/
+
+/-- For an `ℕ`-matrix, `perronRoot` is the Perron root `perronRootReal` of its real cast. -/
+lemma perronRoot_eq_perronRootReal (A : Matrix ι ι ℕ)
+    (hA : (A.map (Nat.cast : ℕ → ℝ)).IsIrreducible) :
+    perronRoot A hA = perronRootReal (A.map (Nat.cast : ℕ → ℝ)) hA := rfl
+
+/-- **Monotonicity of the Perron root, `ℕ`-matrices.** If `M₁ i j ≤ M₂ i j` for all `i, j`, and
+both are irreducible, then `perronRoot M₁ ≤ perronRoot M₂`: a transition matrix with larger entries
+has a larger stretch factor (from `perronRootReal_mono` in `PerronFrobenius.lean`). -/
+theorem perronRoot_mono {M₁ M₂ : Matrix ι ι ℕ} (h₁ : (M₁.map (Nat.cast : ℕ → ℝ)).IsIrreducible)
+    (h₂ : (M₂.map (Nat.cast : ℕ → ℝ)).IsIrreducible) (hle : ∀ i j, M₁ i j ≤ M₂ i j) :
+    perronRoot M₁ h₁ ≤ perronRoot M₂ h₂ :=
+  perronRootReal_mono h₁ h₂ fun i j => by
+    simp only [Matrix.map_apply]
+    exact_mod_cast hle i j
 
 end Perron

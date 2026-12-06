@@ -29,7 +29,8 @@ Imported results
 
 Dependency graph of the main proof (ρ := Perron root of `M`):
 * `entrySum_lower`               : n + 1 ≤ entrySum M                 (`card_succ_le_entrySum`)
-* `rose_large_entry_bound`       : n + 2 ≤ entrySum M → λ_n ≤ ρ      (Ham_Song + λ_n^n = λ_n + 1 < 3)
+* `rose_large_entry_bound`       : n + 2 ≤ entrySum M → λ_n ≤ ρ
+                                   (Ham–Song, and λ_n^n = λ_n + 1 < 3)
 * `entrySum_succ_classification` : entrySum M = n + 1 → ∃ k, 1 ≤ k < n ∧ ρ^n = ρ^k + 1
 * `RoseRoots.rose_root_minimal`  : finishes the n + 1 case
 * `candidate_*`                  : the candidate matrix is valid and attains λ_n
@@ -51,8 +52,9 @@ What the argument uses is:
   image of `e_i`, so `|A i j| ≤ M i j` and `M i j ≡ A i j (mod 2)`.
 
 (Note the determinant condition is on `A`, not on `M`: `M` itself need not be unimodular.)
-This is `TrainTrack.IsValidTransition` specialized to the rose (`TrainTrack.isValidTransition_rose_iff`);
-the bridge from honest maps is `TrainTrack.rose_isValid_of_homotopyEquiv` at the end of this file. -/
+This is `TrainTrack.IsValidTransition` specialized to the rose
+(`TrainTrack.isValidTransition_rose_iff`); the bridge from honest maps is
+`TrainTrack.rose_isValid_of_homotopyEquiv` at the end of this file. -/
 structure IsValidRoseTransition (n : ℕ) [NeZero n] (M : Matrix (Fin n) (Fin n) ℕ) : Prop where
   irreducible : (M.map (Nat.cast : ℕ → ℝ)).IsIrreducible
   expanding : 1 < perronRoot M irreducible
@@ -139,27 +141,20 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       perronRoot M hM.irreducible ^ n =
         perronRoot M hM.irreducible ^ k + 1 := by
   classical
-
   let ρ : ℝ := perronRoot M hM.irreducible
-
   obtain ⟨v, w, hρpos, hvpos, hwpos, hMv0, hwM, hnorm, honly, hgeo, halg⟩ :=
     perronRoot_spec M hM.irreducible
-
   have hMv :
       (M.map (Nat.cast : ℕ → ℝ)) *ᵥ v = ρ • v := hMv0
-
   have hrowvec (i : Fin n) :
       (∑ j : Fin n, (M i j : ℝ) * v j) = ρ * v i := by
     have hi := congrFun hMv i
     simpa [Matrix.mulVec, dotProduct, Matrix.map_apply,
       Pi.smul_apply, smul_eq_mul] using hi
-
   have hdeg : ∀ i : Fin n, 1 ≤ outDeg M i :=
     fun i => one_le_outDeg M (isValid_pos_pow hM) i
-
   have hdegsum : (∑ i : Fin n, outDeg M i) = n + 1 := by
     simpa [matrixEntrySum, outDeg] using hsum
-
   have hdelta : (∑ i : Fin n, (outDeg M i - 1)) = 1 := by
     have haux :
         (∑ i : Fin n, (outDeg M i - 1)) + n = n + 1 := by
@@ -173,26 +168,20 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
           exact Nat.sub_add_cancel (hdeg i)
         _ = n + 1 := hdegsum
     omega
-
   let δ : Fin n → ℕ := fun i => outDeg M i - 1
   have hδsum : (∑ i : Fin n, δ i) = 1 := by
     simpa [δ] using hdelta
-
   obtain ⟨b, hbδ, hδzero⟩ := rose_exists_one_of_sum_one δ hδsum
-
   have hbdeg : outDeg M b = 2 := by
     dsimp [δ] at hbδ
     omega
-
   have hrowdeg : ∀ i : Fin n, i ≠ b → outDeg M i = 1 := by
     intro i hi
     have hz := hδzero i hi
     have hi1 := hdeg i
     dsimp [δ] at hz
     omega
-
   obtain ⟨A, hAunit, hAentry⟩ := hM.abelianization
-
   have hdetFormula :
       A.det =
         ∑ π : Equiv.Perm (Fin n),
@@ -200,17 +189,14 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
             ∏ i : Fin n, A i (π i) := by
     rw [← Matrix.det_transpose, Matrix.det_apply']
     simp [Matrix.transpose_apply]
-
   have hdetNZ : A.det ≠ 0 := by
     rcases Int.isUnit_iff.mp hAunit with h | h <;> simp [h]
-
   have hsumNZ :
       (∑ π : Equiv.Perm (Fin n),
         (↑↑(Equiv.Perm.sign π) : ℤ) *
           ∏ i : Fin n, A i (π i)) ≠ 0 := by
     rw [← hdetFormula]
     exact hdetNZ
-
   have hexterm :
       ∃ σ : Equiv.Perm (Fin n),
         (↑↑(Equiv.Perm.sign σ) : ℤ) *
@@ -224,18 +210,14 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       by_contra hne
       exact h ⟨π, hne⟩
     exact hsumNZ (Finset.sum_eq_zero fun π hπ => hz π)
-
   obtain ⟨σ, hterm⟩ := hexterm
-
   have hprodNZ : (∏ i : Fin n, A i (σ i)) ≠ 0 := by
     intro hz
     apply hterm
     simp [hz]
-
   have hfactorNZ : ∀ i : Fin n, A i (σ i) ≠ 0 := by
     intro i hi
     exact hprodNZ (Finset.prod_eq_zero (Finset.mem_univ i) hi)
-
   have hMsel : ∀ i : Fin n, i ≠ b → M i (σ i) = 1 := by
     intro i hi
     have hposAbs : (0 : ℤ) < |A i (σ i)| :=
@@ -250,7 +232,6 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         (fun j _ => Nat.zero_le _) (Finset.mem_univ (σ i))
     rw [hrowdeg i hi] at hle
     omega
-
   have hMzero :
       ∀ i : Fin n, i ≠ b → ∀ j : Fin n, j ≠ σ i → M i j = 0 := by
     intro i hi j hj
@@ -260,7 +241,6 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       exact rose_sum_two_le (fun x => M i x) (σ i) j (Ne.symm hj)
     rw [hMsel i hi, hrowdeg i hi] at hpair
     omega
-
   have hAzero :
       ∀ i : Fin n, i ≠ b → ∀ j : Fin n, j ≠ σ i → A i j = 0 := by
     intro i hi j hj
@@ -270,7 +250,6 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       exact h1
     have hz : |A i j| = 0 := le_antisymm hle (abs_nonneg _)
     exact abs_eq_zero.mp hz
-
   have hother :
       ∀ π : Equiv.Perm (Fin n), π ≠ σ →
         ∏ i : Fin n, A i (π i) = 0 := by
@@ -298,25 +277,19 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         exact hσb_eq.symm
       · exact hagree i hi
     exact hπ heq
-
   let ε : ℤ := ↑↑(Equiv.Perm.sign σ)
-
   have hdetEq :
       A.det = ε * ∏ i : Fin n, A i (σ i) := by
     rw [hdetFormula]
     exact Finset.sum_eq_single_of_mem σ (Finset.mem_univ σ) (by
       intro π hπ hne
       simp [hother π hne])
-
   have hεunit : IsUnit ε := by
     exact ⟨Equiv.Perm.sign σ, rfl⟩
-
   have hεabs : |ε| = 1 := by
     rcases Int.isUnit_iff.mp hεunit with h | h <;> simp [h]
-
   have hdetAbs : |A.det| = 1 := by
     rcases Int.isUnit_iff.mp hAunit with h | h <;> simp [h]
-
   have hAabs : ∀ i : Fin n, i ≠ b → |A i (σ i)| = 1 := by
     intro i hi
     have hle : |A i (σ i)| ≤ 1 := by
@@ -326,7 +299,6 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
     have hpos : 0 < |A i (σ i)| := abs_pos.mpr (hfactorNZ i)
     have hge : 1 ≤ |A i (σ i)| := hpos
     exact le_antisymm hle hge
-
   have hprodabs :
       |∏ i : Fin n, A i (σ i)| = |A b (σ b)| := by
     calc
@@ -348,16 +320,13 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
             exact hi.trans hj.symm)
           (a := |A b (σ b)|)]
         simp
-
   have hbranchAbs : |A b (σ b)| = 1 := by
     have h := hdetAbs
     rw [hdetEq, abs_mul] at h
     change |ε| * |∏ i : Fin n, A i (σ i)| = 1 at h
     rw [hεabs, hprodabs] at h
     simpa using h
-
   let c : Fin n := σ b
-
   have hcMle : M b c ≤ 2 := by
     have hle : M b c ≤ outDeg M b := by
       unfold outDeg
@@ -365,29 +334,22 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         (fun j _ => Nat.zero_le _) (Finset.mem_univ c)
     rw [hbdeg] at hle
     exact hle
-
   have hcMge : (1 : ℤ) ≤ (M b c : ℤ) := by
     have h := (hAentry b c).1
     rw [hbranchAbs] at h
     exact h
-
   have hEvenbc : Even ((M b c : ℤ) - 1) := by
     have h := (hAentry b c).2
     rw [hbranchAbs] at h
     exact h
-
   obtain ⟨z, hz⟩ := hEvenbc
-
   have hMbcZ : (M b c : ℤ) = 1 := by
     have hleZ : (M b c : ℤ) ≤ 2 := by
       exact_mod_cast hcMle
     omega
-
   have hMbc : M b c = 1 := by
     exact_mod_cast hMbcZ
-
   let f' : Fin n → ℕ := fun j => if j = c then 0 else M b j
-
   have hsplit : outDeg M b = (∑ j : Fin n, f' j) + 1 := by
     unfold outDeg
     calc
@@ -403,27 +365,21 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         · simp [hjc]
       _ = (∑ j : Fin n, f' j) + 1 := by
         simp [f', Finset.sum_add_distrib]
-
   have hsumF' : (∑ j : Fin n, f' j) = 1 := by
     rw [hbdeg] at hsplit
     omega
-
   obtain ⟨d, hd, hdzero⟩ := rose_exists_one_of_sum_one f' hsumF'
-
   have hdc : d ≠ c := by
     intro h
     subst d
     simp [f'] at hd
-
   have hMbd : M b d = 1 := by
     simpa [f', hdc] using hd
-
   have hBzero :
       ∀ j : Fin n, j ≠ c → j ≠ d → M b j = 0 := by
     intro j hjc hjd
     have hz := hdzero j hjd
     simpa [f', hjc] using hz
-
   have hstep : ∀ i : Fin n, i ≠ b →
       ρ * v i = v (σ i) := by
     intro i hi
@@ -437,9 +393,7 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       · intro hnot
         exact (hnot (Finset.mem_univ (σ i))).elim
     exact (hrowvec i).symm.trans hsumrow
-
   have hcd : c ≠ d := Ne.symm hdc
-
   have hbranchEq : ρ * v b = v c + v d := by
     have hzero :
         ∀ j ∈ (Finset.univ : Finset (Fin n)),
@@ -454,15 +408,12 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         exact hnot (by simp [h])
       rw [hBzero j hjc hjd]
       simp
-
     have hsumrow :
         (∑ j : Fin n, (M b j : ℝ) * v j) = v c + v d := by
       rw [← Finset.sum_subset (Finset.subset_univ _) hzero,
         Finset.sum_pair hcd, hMbc, hMbd]
       simp
-
     exact (hrowvec b).symm.trans hsumrow
-
   have hwalk :
       ∀ (x : Fin n) (k : ℕ),
         0 < (M ^ k) x b → ∃ t : ℕ, (σ ^ t) x = b := by
@@ -487,38 +438,31 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
           refine ⟨t + 1, ?_⟩
           rw [pow_succ, Equiv.Perm.mul_apply]
           exact ht
-
   have hsame : ∀ x : Fin n, Equiv.Perm.SameCycle σ x b := by
     intro x
     obtain ⟨k, hk, hpos⟩ := isValid_pos_pow hM x b
     obtain ⟨t, ht⟩ := hwalk x k hpos
     exact ⟨(t : ℤ), by simpa using ht⟩
-
   have hn0 : 0 < n := by omega
   have hn1 : 1 < n := by omega
   let z0 : Fin n := ⟨0, hn0⟩
   let z1 : Fin n := ⟨1, hn1⟩
-
   have hz01 : z0 ≠ z1 := by
     intro h
     have hh := congrArg Fin.val h
     simp [z0, z1] at hh
-
   have hexne : ∃ x : Fin n, x ≠ b := by
     by_cases hz : z0 = b
     · exact ⟨z1, by
         intro h
         exact hz01 (hz.trans h.symm)⟩
     · exact ⟨z0, hz⟩
-
   obtain ⟨x, hxb⟩ := hexne
-
   have hσb : σ b ≠ b := by
     intro hfix
     have hxeq : x = b :=
       Equiv.Perm.SameCycle.eq_of_right (hsame x) hfix
     exact hxb hxeq
-
   have hcycle : σ.IsCycle := by
     apply (Equiv.Perm.isCycle_iff_sameCycle hσb).2
     intro y
@@ -529,22 +473,18 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       exact hσb hfixb
     · intro hy
       exact (hsame y).symm
-
   have hmove : ∀ y : Fin n, σ y ≠ y := by
     intro y hfix
     have hfixb : σ b = b :=
       (Equiv.Perm.SameCycle.apply_eq_self_iff (hsame y).symm).mpr hfix
     exact hσb hfixb
-
   have hsupp : σ.support = Finset.univ := by
     ext y
     simp [hmove y]
-
   have horder : orderOf σ = n := by
     calc
       orderOf σ = σ.support.card := hcycle.orderOf
       _ = n := by rw [hsupp]; simp
-
   have hnohit :
       ∀ j : ℕ, j + 1 < n → (σ ^ j) c ≠ b := by
     intro j hj hbad
@@ -561,20 +501,16 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       rw [← horder]
       exact Nat.le_of_dvd (by omega) hdiv
     omega
-
   obtain ⟨t, ht, htd⟩ := (hsame d).symm.exists_pow_eq'
   have htlt : t < n := by
     simpa [horder] using ht
-
   have htne : t ≠ 1 := by
     intro ht1
     have hσbd : σ b = d := by
       simpa [ht1] using htd
     exact hdc (by simpa [c] using hσbd.symm)
-
   have hcyclePow : σ ^ n = 1 := by
     simpa [horder] using (pow_orderOf_eq_one σ)
-
   have hback : (σ ^ (n - 1)) c = b := by
     calc
       (σ ^ (n - 1)) c = (σ ^ (n - 1)) (σ b) := by simp [c]
@@ -583,7 +519,6 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
       _ = (σ ^ n) b := by
         rw [show n - 1 + 1 = n by omega]
       _ = b := by rw [hcyclePow]; simp
-
   have hiter :
       ∀ m : ℕ, m ≤ n - 1 →
         v ((σ ^ m) c) = ρ ^ m * v c := by
@@ -603,18 +538,14 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
           _ = ρ * v ((σ ^ m) c) := hs.symm
           _ = ρ * (ρ ^ m * v c) := by rw [ih (by omega)]
           _ = ρ ^ (m + 1) * v c := by rw [pow_succ']; ring
-
   have hvb : v b = ρ ^ (n - 1) * v c := by
     simpa [hback] using hiter (n - 1) (by omega)
-
   have hρpowSucc : ρ ^ n = ρ * ρ ^ (n - 1) := by
     rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ n)]
-
   by_cases ht0 : t = 0
   · have hdb : d = b := by
       have h' : b = d := by simpa [ht0] using htd
       exact h'.symm
-
     have hmul :
         ρ ^ n * v c = (ρ ^ (n - 1) + 1) * v c := by
       calc
@@ -626,17 +557,13 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         _ = (ρ ^ (n - 1) + 1) * v c := by
           rw [hdb, hvb]
           ring
-
     have hpow :
         ρ ^ n = ρ ^ (n - 1) + 1 :=
       mul_right_cancel₀ (ne_of_gt (hvpos c)) hmul
-
     refine ⟨n - 1, by omega, by omega, ?_⟩
     dsimp [ρ] at hpow
     exact hpow
-
   · have htge : 2 ≤ t := by omega
-
     have hdt : (σ ^ (t - 1)) c = d := by
       calc
         (σ ^ (t - 1)) c = (σ ^ (t - 1)) (σ b) := by simp [c]
@@ -644,10 +571,8 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         _ = (σ ^ ((t - 1) + 1)) b := by rw [← pow_succ]
         _ = (σ ^ t) b := by rw [show t - 1 + 1 = t by omega]
         _ = d := htd
-
     have hvd : v d = ρ ^ (t - 1) * v c := by
       simpa [hdt] using hiter (t - 1) (by omega)
-
     have hmul :
         ρ ^ n * v c = (ρ ^ (t - 1) + 1) * v c := by
       calc
@@ -659,11 +584,9 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
         _ = (ρ ^ (t - 1) + 1) * v c := by
           rw [hvd]
           ring
-
     have hpow :
         ρ ^ n = ρ ^ (t - 1) + 1 :=
       mul_right_cancel₀ (ne_of_gt (hvpos c)) hmul
-
     refine ⟨t - 1, by omega, by omega, ?_⟩
     dsimp [ρ] at hpow
     exact hpow
@@ -741,11 +664,11 @@ lemma candidate_entrySum (hn : 3 ≤ n) : matrixEntrySum (candidateMatrix n) = n
   have hdef : matrixEntrySum (candidateMatrix n) = ∑ i, outDeg (candidateMatrix n) i := rfl
   have hcount : ∑ i : Fin n, (if i.val + 1 = n then 1 else 0) = 1 := by
     rw [Finset.sum_eq_single (⟨n - 1, by omega⟩ : Fin n)]
-    · have : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by show n - 1 + 1 = n; omega
+    · have : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by change n - 1 + 1 = n; omega
       rw [ite_eq_left this]
     · intro j _ hj
       have : ¬ (j.val + 1 = n) := by
-        intro h; apply hj; exact Fin.ext (by show j.val = n - 1; omega)
+        intro h; apply hj; exact Fin.ext (by change j.val = n - 1; omega)
       rw [ite_eq_right this]
     · intro h; exact absurd (Finset.mem_univ _) h
   rw [hdef, Finset.sum_congr rfl (fun i _ => hrow i), Finset.sum_add_distrib, hcount]
@@ -766,11 +689,11 @@ lemma candidate_walk_chain (p : Fin n) :
     have hlt : p.val + t < n := by have := q.isLt; omega
     have ih' := ih ⟨p.val + t, hlt⟩ rfl
     have hne : (⟨p.val + t, hlt⟩ : Fin n).val + 1 ≠ n := by
-      show p.val + t + 1 ≠ n; have := q.isLt; omega
+      change p.val + t + 1 ≠ n; have := q.isLt; omega
     have hedge : 0 < candidateMatrix n ⟨p.val + t, hlt⟩ q := by
       rw [candidate_apply_chain _ _ hne]
       have : q.val = (⟨p.val + t, hlt⟩ : Fin n).val + 1 := by
-        show q.val = p.val + t + 1; omega
+        change q.val = p.val + t + 1; omega
       rw [ite_eq_left this]
       exact Nat.one_pos
     exact pos_pow_succ (candidateMatrix n) ih' hedge
@@ -778,15 +701,15 @@ lemma candidate_walk_chain (p : Fin n) :
 omit [NeZero n] in
 lemma candidate_reach (hn : 3 ≤ n) (i j : Fin n) :
     ∃ k > 0, 0 < (candidateMatrix n ^ k) i j := by
-  have hlast : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by show n - 1 + 1 = n; omega
+  have hlast : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by change n - 1 + 1 = n; omega
   have h1 : 0 < (candidateMatrix n ^ (n - 1 - i.val)) i ⟨n - 1, by omega⟩ :=
     candidate_walk_chain i (n - 1 - i.val) ⟨n - 1, by omega⟩
-      (by show n - 1 = i.val + (n - 1 - i.val); have := i.isLt; omega)
+      (by change n - 1 = i.val + (n - 1 - i.val); have := i.isLt; omega)
   have h2 : 0 < (candidateMatrix n ^ 1) ⟨n - 1, by omega⟩ ⟨0, by omega⟩ := by
     rw [pow_one, candidate_apply_last ⟨n - 1, by omega⟩ hlast ⟨0, by omega⟩]
     simp
   have h3 : 0 < (candidateMatrix n ^ j.val) ⟨0, by omega⟩ j :=
-    candidate_walk_chain ⟨0, by omega⟩ j.val j (by show j.val = 0 + j.val; omega)
+    candidate_walk_chain ⟨0, by omega⟩ j.val j (by change j.val = 0 + j.val; omega)
   exact ⟨(n - 1 - i.val) + 1 + j.val, by omega, pos_pow_add _ (pos_pow_add _ h1 h2) h3⟩
 
 lemma candidate_irreducible (hn : 3 ≤ n) :
@@ -1010,7 +933,7 @@ theorem rose_isHomotopyEquiv_iff (f : GraphMap (rose n)) :
   · intro hbij u w
     simp only [hset]
     refine ⟨fun l _ => ?_, fun l₁ h₁ l₂ h₂ h => ?_, fun l hl => ?_⟩
-    · show FreeGroup.IsReduced (FreeGroup.reduce (f.mapPath l))
+    · change FreeGroup.IsReduced (FreeGroup.reduce (f.mapPath l))
       rw [hg]; exact FreeGroup.isReduced_toWord
     · simp only [hg] at h
       have h' := hbij.1 (FreeGroup.toWord_injective h)
@@ -1081,7 +1004,7 @@ lemma candidateHom_lt (i : (rose n).E) (h : i.val + 1 ≠ n) :
 lemma candidateHom_zero :
     roseHom (candidateMap n hn) (FreeGroup.of (⟨0, by omega⟩ : (rose n).E)) =
       FreeGroup.of (⟨1, by omega⟩ : (rose n).E) := by
-  rw [candidateHom_lt hn _ (by show 0 + 1 ≠ n; omega)]
+  rw [candidateHom_lt hn _ (by change 0 + 1 ≠ n; omega)]
 
 /-- Inverse of the candidate: `eⱼ ↦ eⱼ₋₁` for `j ≥ 1`, and `e₀ ↦ eₙ₋₁ e₀⁻¹`. -/
 def candidateInvHom : FreeGroup (rose n).E →* FreeGroup (rose n).E :=
@@ -1107,7 +1030,7 @@ lemma candidateInv_pos (j : (rose n).E) (h : j.val ≠ 0) :
 lemma candidateInv_one :
     candidateInvHom hn (FreeGroup.of (⟨1, by omega⟩ : (rose n).E)) =
       FreeGroup.of (⟨0, by omega⟩ : (rose n).E) := by
-  rw [candidateInv_pos hn _ (by show 1 ≠ 0; omega)]
+  rw [candidateInv_pos hn _ (by change 1 ≠ 0; omega)]
   rfl
 
 lemma candidate_bijective : Function.Bijective (roseHom (candidateMap n hn)) := by
@@ -1123,7 +1046,7 @@ lemma candidate_bijective : Function.Bijective (roseHom (candidateMap n hn)) := 
         candidateInv_one hn, inv_mul_cancel_right]
       exact hof (show n - 1 = i.val by omega)
     · rw [candidateHom_lt hn i h,
-        candidateInv_pos hn ⟨i.val + 1, by omega⟩ (by show i.val + 1 ≠ 0; omega)]
+        candidateInv_pos hn ⟨i.val + 1, by omega⟩ (by change i.val + 1 ≠ 0; omega)]
       exact hof (show i.val + 1 - 1 = i.val by omega)
   have hright : (roseHom (candidateMap n hn)).comp (candidateInvHom hn) = MonoidHom.id _ := by
     apply FreeGroup.ext_hom
@@ -1132,11 +1055,11 @@ lemma candidate_bijective : Function.Bijective (roseHom (candidateMap n hn)) := 
     rw [MonoidHom.comp_apply, MonoidHom.id_apply]
     by_cases h : j.val = 0
     · rw [candidateInv_zero hn j h, map_mul, map_inv,
-        candidateHom_last hn ⟨n - 1, by omega⟩ (by show n - 1 + 1 = n; omega),
+        candidateHom_last hn ⟨n - 1, by omega⟩ (by change n - 1 + 1 = n; omega),
         candidateHom_zero hn, mul_inv_cancel_right]
       exact hof (show 0 = j.val by omega)
     · rw [candidateInv_pos hn j h,
-        candidateHom_lt hn ⟨j.val - 1, by omega⟩ (by show j.val - 1 + 1 ≠ n; omega)]
+        candidateHom_lt hn ⟨j.val - 1, by omega⟩ (by change j.val - 1 + 1 ≠ n; omega)]
       exact hof (show j.val - 1 + 1 = j.val by omega)
   refine ⟨fun x y hxy => ?_, fun y => ⟨candidateInvHom hn y, ?_⟩⟩
   · have := congrArg (candidateInvHom hn) hxy

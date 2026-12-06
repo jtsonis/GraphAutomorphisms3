@@ -484,9 +484,9 @@ theorem perron_frobenius_nat [Nonempty ι] [DecidableEq ι] (A : Matrix ι ι �
 `M₁ i j ≤ M₂ i j` for all `i, j`, then `ρ(M₁) ≤ ρ(M₂)` (`perronRootReal_mono`; the `ℕ`-matrix form
 is `perronRoot_mono` in `Irreducible.lean`).
 
-Here `ρ(M)` is the Perron root `perronRootReal`: the eigenvalue `r` of `perron_frobenius`, which has a
-positive eigenvector and bounds the modulus of every complex eigenvalue (so it is the spectral
-radius).
+Here `ρ(M)` is the Perron root `perronRootReal`: the eigenvalue `r` of `perron_frobenius`, which
+has a positive eigenvector and bounds the modulus of every complex eigenvalue (so it is the
+spectral radius).
 
 **Proof.** Take a positive right eigenvector `M₁ v = ρ(M₁) v` and a positive left eigenvector
 `M₂ᵀ w = ρ(M₂) w`. Then

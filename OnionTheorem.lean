@@ -295,7 +295,6 @@ lemma entrySum_classification (hn : 3 ≤ n) (hM : IsValidOnionTransition n M)
   have hrowvec (i : Fin n) : (∑ j : Fin n, (M i j : ℝ) * v j) = ρ * v i := by
     have hi := congrFun hMv i
     simpa [Matrix.mulVec, dotProduct, Matrix.map_apply, Pi.smul_apply, smul_eq_mul] using hi
-
   /- The row `b` with sum `3`; all other rows have sum `1`. -/
   obtain ⟨b, hbK0, hKzero0⟩ := exists_one_of_sum_one (fun i => outDeg M i / 2) hK
   have hbK : outDeg M b / 2 = 1 := hbK0
@@ -308,7 +307,6 @@ lemma entrySum_classification (hn : 3 ≤ n) (hM : IsValidOnionTransition n M)
     have h1 := outDeg_eq_two_mul_add_one hM i
     have h2 := hKzero i hi
     omega
-
   /- The determinant of the abelianization, exactly as for the rose: a permutation `σ` with
   `A i (σ i) ≠ 0` for all `i`, rows `i ≠ b` equal to `e_{σ i}`, and `|A b (σ b)| = 1`. -/
   obtain ⟨A, hAunit, hAentry⟩ := hM.abelianization
@@ -400,7 +398,6 @@ lemma entrySum_classification (hn : 3 ≤ n) (hM : IsValidOnionTransition n M)
     have h := congrArg (fun x : ℤ => |x|) hdetEq
     simp only [abs_mul, hsignAbs, one_mul, hprodAbs, hdetAbs] at h
     exact h.symm
-
   /- New step: `M b c` is odd, and `reduced` gives `M b c ≤ 2`, so `M b c = 1`. -/
   obtain ⟨c, hc⟩ : ∃ c, σ b = c := ⟨_, rfl⟩
   have hMbc : M b c = 1 := by
@@ -419,7 +416,6 @@ lemma entrySum_classification (hn : 3 ≤ n) (hM : IsValidOnionTransition n M)
     have hle : (M b (σ b) : ℤ) ≤ 2 := by exact_mod_cast (show M b (σ b) ≤ 2 by omega)
     have h1 : (M b (σ b) : ℤ) = 1 := by omega
     exact_mod_cast h1
-
   /- The Perron vector along the permutation rows. -/
   have hstep : ∀ i : Fin n, i ≠ b → v (σ i) = ρ * v i := by
     intro i hi
@@ -471,7 +467,6 @@ lemma entrySum_classification (hn : 3 ≤ n) (hM : IsValidOnionTransition n M)
       rw [← hperm]
       ring
     exact (mul_right_cancel₀ hP.ne' h2).symm
-
   /- Row `b`: `ρ v b = v c + ∑_{j ≠ c} M b j v j ≥ v c + 2 ρ v c`. -/
   have hsplit : (M b c : ℝ) * v c + ∑ j ∈ Finset.univ.erase c, (M b j : ℝ) * v j =
       ∑ j, (M b j : ℝ) * v j :=
@@ -587,26 +582,26 @@ lemma chain_walk (p : Fin n) :
     have hlt : p.val + t < n := by have := q.isLt; omega
     have ih' := ih ⟨p.val + t, hlt⟩ rfl
     have hne : (⟨p.val + t, hlt⟩ : Fin n).val + 1 ≠ n := by
-      show p.val + t + 1 ≠ n; have := q.isLt; omega
+      change p.val + t + 1 ≠ n; have := q.isLt; omega
     have hedge : 0 < chainMatrix n a b ⟨p.val + t, hlt⟩ q := by
       rw [chain_apply_chain _ _ hne]
       have : q.val = (⟨p.val + t, hlt⟩ : Fin n).val + 1 := by
-        show q.val = p.val + t + 1; omega
+        change q.val = p.val + t + 1; omega
       rw [ite_eq_left this]
       exact Nat.one_pos
     exact pos_pow_succ (chainMatrix n a b) ih' hedge
 
 lemma chain_reach (hn : 2 ≤ n) (ha : 0 < a) (i j : Fin n) :
     ∃ k > 0, 0 < (chainMatrix n a b ^ k) i j := by
-  have hlast : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by show n - 1 + 1 = n; omega
+  have hlast : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by change n - 1 + 1 = n; omega
   have h1 : 0 < (chainMatrix n a b ^ (n - 1 - i.val)) i ⟨n - 1, by omega⟩ :=
     chain_walk i (n - 1 - i.val) ⟨n - 1, by omega⟩
-      (by show n - 1 = i.val + (n - 1 - i.val); have := i.isLt; omega)
+      (by change n - 1 = i.val + (n - 1 - i.val); have := i.isLt; omega)
   have h2 : 0 < (chainMatrix n a b ^ 1) ⟨n - 1, by omega⟩ ⟨0, by omega⟩ := by
     rw [pow_one, chain_apply_last ⟨n - 1, by omega⟩ hlast ⟨0, by omega⟩]
     simpa using ha
   have h3 : 0 < (chainMatrix n a b ^ j.val) ⟨0, by omega⟩ j :=
-    chain_walk ⟨0, by omega⟩ j.val j (by show j.val = 0 + j.val; omega)
+    chain_walk ⟨0, by omega⟩ j.val j (by change j.val = 0 + j.val; omega)
   exact ⟨(n - 1 - i.val) + 1 + j.val, by omega, pos_pow_add _ (pos_pow_add _ h1 h2) h3⟩
 
 lemma chain_irreducible (hn : 2 ≤ n) (ha : 0 < a) :
@@ -618,7 +613,7 @@ lemma chain_eigen_step {v : Fin n → ℝ} {r : ℝ}
     (m : ℕ) (hm : m + 1 < n) : v ⟨m + 1, hm⟩ = r * v ⟨m, by omega⟩ := by
   have h := congrFun hv ⟨m, by omega⟩
   simp only [Matrix.mulVec, dotProduct, Matrix.map_apply, Pi.smul_apply, smul_eq_mul] at h
-  have hne : (⟨m, by omega⟩ : Fin n).val + 1 ≠ n := by show m + 1 ≠ n; omega
+  have hne : (⟨m, by omega⟩ : Fin n).val + 1 ≠ n := by change m + 1 ≠ n; omega
   have hc : (⟨m + 1, hm⟩ : Fin n).val = (⟨m, by omega⟩ : Fin n).val + 1 := rfl
   rw [Finset.sum_eq_single (⟨m + 1, hm⟩ : Fin n)] at h
   · rw [chain_apply_chain _ _ hne, ite_eq_left hc, Nat.cast_one, one_mul] at h
@@ -642,7 +637,7 @@ lemma chain_eigen_pow {v : Fin n → ℝ} {r : ℝ}
 lemma chain_eigen_relation (hn : 2 ≤ n) {v : Fin n → ℝ} {r : ℝ}
     (hv : ((chainMatrix n a b).map (Nat.cast : ℕ → ℝ)) *ᵥ v = r • v)
     (hv0 : 0 < v ⟨0, by omega⟩) : r ^ n = a + b * r := by
-  have hlast : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by show n - 1 + 1 = n; omega
+  have hlast : (⟨n - 1, by omega⟩ : Fin n).val + 1 = n := by change n - 1 + 1 = n; omega
   have h := congrFun hv ⟨n - 1, by omega⟩
   simp only [Matrix.mulVec, dotProduct, Matrix.map_apply, Pi.smul_apply, smul_eq_mul] at h
   rw [chain_sum_last hn v _ hlast, chain_eigen_pow hv (by omega) 1 (by omega),
@@ -747,11 +742,11 @@ lemma candidate_reduced (hn : 3 ≤ n) (i j : Fin n) :
   rw [candidate_outDeg hn i]
   by_cases hi : i.val + 1 = n
   · rw [ite_eq_left hi]
-    show 2 * chainMatrix n 1 2 i j ≤ 3 + 1
+    change 2 * chainMatrix n 1 2 i j ≤ 3 + 1
     rw [chain_apply_last i hi]
     split_ifs <;> omega
   · rw [ite_eq_right hi]
-    show 2 * chainMatrix n 1 2 i j ≤ 1 + 1
+    change 2 * chainMatrix n 1 2 i j ≤ 1 + 1
     rw [chain_apply_chain i j hi]
     split_ifs <;> omega
 
@@ -870,7 +865,7 @@ theorem isHomotopyEquiv_of_inverse (f g : GraphMap G) (hv : ∀ v, g.vmap (f.vma
     · exact FreeGroup.IsReduced.of_reduce_eq FreeGroup.reduce.idem
     · have h1 : FreeGroup.mk (f.mapPath (FreeGroup.reduce (g.mapPath l'))) = FreeGroup.mk l' := by
         rw [mk_mapPath, FreeGroup.reduce.self, mk_mapPath, hfg]
-      show FreeGroup.reduce (f.mapPath (FreeGroup.reduce (g.mapPath l'))) = l'
+      change FreeGroup.reduce (f.mapPath (FreeGroup.reduce (g.mapPath l'))) = l'
       calc FreeGroup.reduce (f.mapPath (FreeGroup.reduce (g.mapPath l')))
           = (FreeGroup.mk (f.mapPath (FreeGroup.reduce (g.mapPath l')))).toWord :=
             FreeGroup.toWord_mk.symm
@@ -880,7 +875,7 @@ theorem isHomotopyEquiv_of_inverse (f g : GraphMap G) (hv : ∀ v, g.vmap (f.vma
 /-- Row sums of a transition matrix are the lengths of the edge images. -/
 lemma outDeg_transitionMatrix (f : GraphMap G) (e : G.E) :
     outDeg f.transitionMatrix e = (f.emap e).length := by
-  show ∑ j, (f.emap e).countP (fun a => a.1 = j) = (f.emap e).length
+  change ∑ j, (f.emap e).countP (fun a => a.1 = j) = (f.emap e).length
   induction f.emap e with
   | nil => simp
   | cons a l ih =>
@@ -998,7 +993,7 @@ lemma onion_mem_cycles {c : (onion n).E → ℤ} : c ∈ (onion n).cycles ↔ �
     have := congrFun (h : (onion n).boundary c = 0) true
     rwa [onion_boundary_apply, ite_eq_left rfl] at this
   · intro h
-    show (onion n).boundary c = 0
+    change (onion n).boundary c = 0
     funext v
     rw [onion_boundary_apply]
     cases v <;> simp [h]
@@ -1043,7 +1038,7 @@ lemma onion_isUnit_det [NeZero n] (f : GraphMap (onion n)) (hf : f.IsHomotopyEqu
   obtain ⟨z, -, hz⟩ := f.cycles_surjOn hf hmem
   have hz' : z ᵥ* f.signedMatrix = d - ((∑ j, d j) * ε) • f.signedMatrix e₀ := hz
   refine ⟨z + Pi.single e₀ ((∑ j, d j) * ε), ?_⟩
-  show (z + Pi.single e₀ ((∑ j, d j) * ε)) ᵥ* f.signedMatrix = d
+  change (z + Pi.single e₀ ((∑ j, d j) * ε)) ᵥ* f.signedMatrix = d
   rw [Matrix.add_vecMul, hz', hsingle, sub_add_cancel]
 
 /-! ### Honest maps give valid matrices -/
@@ -1155,7 +1150,7 @@ lemma onionCandidateHom_lt (i : (onion n).E) (h : i.val + 1 ≠ n) :
 lemma onionCandidateHom_zero :
     (onionCandidateMap n hn).freeHom (FreeGroup.of (⟨0, by omega⟩ : (onion n).E)) =
       FreeGroup.of (⟨1, by omega⟩ : (onion n).E) :=
-  onionCandidateHom_lt hn _ (by show 0 + 1 ≠ n; omega)
+  onionCandidateHom_lt hn _ (by change 0 + 1 ≠ n; omega)
 
 lemma onionCandidateInvHom_zero (j : (onion n).E) (h : j.val = 0) :
     (onionCandidateInvMap n hn).freeHom (FreeGroup.of j) =
@@ -1176,7 +1171,7 @@ lemma onionCandidateInvHom_pos (j : (onion n).E) (h : j.val ≠ 0) :
 lemma onionCandidateInvHom_one :
     (onionCandidateInvMap n hn).freeHom (FreeGroup.of (⟨1, by omega⟩ : (onion n).E)) =
       FreeGroup.of (⟨0, by omega⟩ : (onion n).E) := by
-  rw [onionCandidateInvHom_pos hn _ (by show 1 ≠ 0; omega)]
+  rw [onionCandidateInvHom_pos hn _ (by change 1 ≠ 0; omega)]
   rfl
 
 lemma onionCandidate_left_inv (x : FreeGroup (onion n).E) :
@@ -1196,7 +1191,7 @@ lemma onionCandidate_left_inv (x : FreeGroup (onion n).E) :
         inv_mul_cancel, mul_one]
       exact hof (show n - 1 = i.val by omega)
     · rw [onionCandidateHom_lt hn i h,
-        onionCandidateInvHom_pos hn ⟨i.val + 1, by omega⟩ (by show i.val + 1 ≠ 0; omega)]
+        onionCandidateInvHom_pos hn ⟨i.val + 1, by omega⟩ (by change i.val + 1 ≠ 0; omega)]
       exact hof (show i.val + 1 - 1 = i.val by omega)
   have := DFunLike.congr_fun hcomp x
   simpa using this
@@ -1213,12 +1208,12 @@ lemma onionCandidate_right_inv (x : FreeGroup (onion n).E) :
     rw [MonoidHom.comp_apply, MonoidHom.id_apply]
     by_cases h : j.val = 0
     · rw [onionCandidateInvHom_zero hn j h, map_mul, map_mul, map_inv, onionCandidateHom_zero hn,
-        onionCandidateHom_last hn ⟨n - 1, by omega⟩ (by show n - 1 + 1 = n; omega)]
+        onionCandidateHom_last hn ⟨n - 1, by omega⟩ (by change n - 1 + 1 = n; omega)]
       simp only [_root_.mul_inv_rev, inv_inv, mul_assoc, mul_inv_cancel_left,
         inv_mul_cancel, mul_one]
       exact hof (show 0 = j.val by omega)
     · rw [onionCandidateInvHom_pos hn j h,
-        onionCandidateHom_lt hn ⟨j.val - 1, by omega⟩ (by show j.val - 1 + 1 ≠ n; omega)]
+        onionCandidateHom_lt hn ⟨j.val - 1, by omega⟩ (by change j.val - 1 + 1 ≠ n; omega)]
       exact hof (show j.val - 1 + 1 = j.val by omega)
   have := DFunLike.congr_fun hcomp x
   simpa using this

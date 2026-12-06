@@ -528,11 +528,11 @@ lemma cycles_mapsTo :
     ext e v
     have h := congrFun (G.boundary_signedVec (f.isPath e)) v
     refine h.trans ?_
-    simp only [D, P, Matrix.mul_apply, Matrix.of_apply, sub_mul, Finset.sum_sub_distrib, ite_mul, one_mul,
-      zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ite_true]
+    simp only [D, P, Matrix.mul_apply, Matrix.of_apply, sub_mul, Finset.sum_sub_distrib, ite_mul,
+      one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ite_true]
     simp [Pi.single_apply, eq_comm]
   have hc' : c ᵥ* D = 0 := hc
-  show (c ᵥ* f.signedMatrix) ᵥ* D = 0
+  change (c ᵥ* f.signedMatrix) ᵥ* D = 0
   rw [vecMul_vecMul, hchain, ← vecMul_vecMul, hc', zero_vecMul]
 
 /-- A homotopy equivalence meets every connected component: it is injective on components,
@@ -548,7 +548,8 @@ lemma exists_path_vmap (hf : f.IsHomotopyEquiv) (x : G.V) :
       intro h
       obtain ⟨l, hl⟩ := Quotient.exact h
       obtain ⟨p, hp, -⟩ :=
-        (hf u w).surjOn ⟨Graph.isPath_reduce hl, (FreeGroup.IsReduced.of_reduce_eq FreeGroup.reduce.idem)⟩
+        (hf u w).surjOn
+          ⟨Graph.isPath_reduce hl, (FreeGroup.IsReduced.of_reduce_eq FreeGroup.reduce.idem)⟩
       exact Quotient.sound (s := G.reachSetoid) ⟨p, hp.1⟩
   obtain ⟨a, ha⟩ := Finite.surjective_of_injective hinj (Quotient.mk _ x)
   induction a using Quotient.inductionOn with
@@ -568,7 +569,7 @@ lemma cycles_surjOn (hf : f.IsHomotopyEquiv) :
         show G.boundary (-a) = 0 by rw [Graph.boundary_neg, ha, neg_zero] }
   let H : AddSubgroup (G.E → ℤ) :=
     Z.map (Matrix.vecMulLinear f.signedMatrix).toAddMonoidHom
-  show d ∈ H
+  change d ∈ H
   refine Graph.mem_of_mem_cycles H (fun x l hl => ?_) hd
   -- move the closed path `l` to a basepoint of the form `f u`
   obtain ⟨u, γ, hγ⟩ := f.exists_path_vmap hf x
@@ -576,11 +577,12 @@ lemma cycles_surjOn (hf : f.IsHomotopyEquiv) :
     Graph.isPath_append.mpr
       ⟨x, Graph.isPath_append.mpr ⟨x, hγ, hl⟩, Graph.isPath_invRev hγ⟩
   obtain ⟨p, hp, hpq⟩ :=
-    (hf u u).surjOn ⟨Graph.isPath_reduce hq, (FreeGroup.IsReduced.of_reduce_eq FreeGroup.reduce.idem)⟩
+    (hf u u).surjOn
+      ⟨Graph.isPath_reduce hq, (FreeGroup.IsReduced.of_reduce_eq FreeGroup.reduce.idem)⟩
   refine ⟨G.signedVec p, ?_, ?_⟩
-  · show G.boundary (G.signedVec p) = 0
+  · change G.boundary (G.signedVec p) = 0
     rw [Graph.boundary_signedVec hp.1, sub_self]
-  · show G.signedVec p ᵥ* f.signedMatrix = G.signedVec l
+  · change G.signedVec p ᵥ* f.signedMatrix = G.signedVec l
     have h := congrArg G.signedVec hpq
     simp only [Graph.signedVec_reduce, signedVec_mapPath, Graph.signedVec_append,
       Graph.signedVec_invRev] at h
@@ -599,7 +601,7 @@ theorem cycles_bijOn (hf : f.IsHomotopyEquiv) :
       add_mem' := fun {a b} (ha : G.boundary a = 0) (hb : G.boundary b = 0) =>
         show G.boundary (a + b) = 0 by rw [Graph.boundary_add, ha, hb, add_zero]
       smul_mem' := fun n a (ha : G.boundary a = 0) => by
-        show G.boundary (n • a) = 0
+        change G.boundary (n • a) = 0
         ext v
         have hv : ∑ e, a e * ((if G.tgt e = v then 1 else 0) - (if G.src e = v then 1 else 0))
             = 0 := congrFun ha v

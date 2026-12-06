@@ -486,6 +486,9 @@ var cq = { a: 0n, b: 1n, f: 0, aF: 0, bF: 1, small: true }; /* prune threshold c
 var SMAX = 0, curSum = 0;        /* Ham–Song bound on the entry sum, and the entry sum of the current matrix */
 var cqVer = 0;                   /* incremented whenever the threshold changes */
 var schurYs, schurB = new Float64Array(1024);   /* schurYs[i]: the vector y at depth i */
+var schurV = new Float64Array(32), childY = new Float64Array(32);   /* see lastRowDead */
+var anReach, anRB, anTo, anOut, anOk, anCov, anSrc = new Int32Array(32), anSrcN = 0;   /* anPrepare */
+var domAt, incRows, wlQ = new Int32Array(32), inWl = new Uint8Array(32);                              /* propagateInc */
 var decStamp, decVal, nodeCounter = 0;   /* per-depth caches of prune decisions for row patterns */
 var reachB = new Int32Array(32);
 var popc, cycMask;               /* popcount of each support; F₂ cycle basis as edge bitmasks */
@@ -599,27 +602,89 @@ function confirmRhoGe(m) {        /* exact: ρ(leading m×m block) ≥ c ? */
   stats.bigintChecks++;
   return rhoGeExact(cq.a, cq.b, m);
 }
-/* Rows 0..m−1 are assigned (supports succm).  In the final irreducible matrix every column has an
-   entry, and every source strongly connected component C of the digraph on the assigned rows
-   (r → j for j ∈ succm[r], both assigned) receives an entry from an unassigned row (nothing else
-   can enter C).  These entries lie in distinct columns, so the unassigned rows carry at least
-   `need` entries in total.  Returns need. */
-function entriesNeeded(m) {
-  var asg = (1 << m) - 1, cov = 0, r, k;
-  for (r = 0; r < m; r++) { cov |= succm[r]; reachB[r] = succm[r] & asg; }
-  for (k = 0; k < m; k++) { var bk = 1 << k, rk = reachB[k]; for (r = 0; r < m; r++) if (reachB[r] & bk) reachB[r] |= rk; }
-  var U1 = ((1 << NE) - 1) & ~cov, need = popc[U1], done = 0;
-  for (r = 0; r < m; r++) {
+/* Rows 0..i−1 fixed, row i = S being tried.  anPrepare(i) (once per node) computes the transitive
+   closure of the digraph on rows < i; anCandidate(i, S) borders it with row i in O(i): row i reaches
+   S ∩ {< i} and everything they reach (and itself if any of that reaches i), and a row r < i that
+   reaches i gains row i and all it reaches.  Returns −1 unless every row ≤ i reaches a row with an
+   edge to an unassigned row (needed for irreducibility).  Otherwise returns `need`: in the final
+   irreducible matrix every column has an entry, and every source strongly connected component C
+   of the digraph on rows 0..i receives an entry from an unassigned row (nothing else can enter C);
+   counting one per uncovered column and one per source component with no uncovered column gives
+   entries in distinct columns, so the unassigned rows carry at least `need` entries.  The source
+   components are left in anSrc[0..anSrcN−1]. */
+function anPrepare(i) {
+  var R0 = anReach[i], RB0 = anRB[i], asg = (1 << i) - 1, hi = ~((1 << (i + 1)) - 1), r, k, intoI = 0, out = 0, cov = 0;
+  for (r = 0; r < i; r++) {
+    var sr = succm[r]; R0[r] = sr & asg; RB0[r] = 0; cov |= sr;
+    if ((sr >> i) & 1) intoI |= 1 << r;
+    if (sr & hi) out |= 1 << r;
+  }
+  for (k = 0; k < i; k++) { var bk = 1 << k, rk = R0[k]; for (r = 0; r < i; r++) if (R0[r] & bk) R0[r] |= rk; }
+  var to = intoI, ok = 0;
+  for (r = 0; r < i; r++) {
+    if (R0[r] & intoI) to |= 1 << r;
+    if (((1 << r) | R0[r]) & out) ok |= 1 << r;             /* reaches an unassigned row already */
+    for (k = 0; k < i; k++) if ((R0[r] >> k) & 1) RB0[k] |= 1 << r;   /* RB0[k] = rows reaching k */
+  }
+  anTo[i] = to; anOut[i] = out; anOk[i] = ok; anCov[i] = cov;
+}
+function anCandidate(i, S) {
+  var R0 = anReach[i], RB0 = anRB[i], to = anTo[i], bi = 1 << i, r;
+  var Sp = S & (bi - 1), reachI = Sp, t = Sp;
+  while (t) { var low = t & -t; reachI |= R0[31 - Math.clz32(low)]; t ^= low; }
+  if ((S & bi) || (reachI & to)) reachI |= bi;               /* row i lies on a cycle */
+  var out = anOut[i] | ((S >> (i + 1)) ? bi : 0);
+  if (!((bi | reachI) & out)) return -1;                     /* row i reaches no unassigned row */
+  if (((anOk[i] | to) & (bi - 1)) !== bi - 1) return -1;    /* a row r < i neither did nor reaches i */
+  var U1 = ((1 << NE) - 1) & ~(anCov[i] | S), need = popc[U1], done = 0, toR = to | (reachI & bi);
+  anSrcN = 0;
+  for (r = 0; r <= i; r++) {
     if ((done >> r) & 1) continue;
-    var C = 1 << r;
-    for (k = 0; k < m; k++) if (k !== r && ((reachB[r] >> k) & 1) && ((reachB[k] >> r) & 1)) C |= 1 << k;
+    var RNr, RBr, br = 1 << r;                               /* rows r reaches / rows reaching r */
+    if (r === i) { RNr = reachI; RBr = toR; }
+    else {
+      RNr = ((to >> r) & 1) ? (R0[r] | reachI | bi) : R0[r];
+      RBr = ((reachI >> r) & 1) ? (RB0[r] | to | bi) : RB0[r];
+    }
+    var C = (br | RNr) & (br | RBr);                         /* strongly connected component of r */
     done |= C;
-    if (C & U1) continue;
-    var source = true;
-    for (k = 0; k < m; k++) if (!((C >> k) & 1) && (succm[k] & C)) { source = false; break; }
-    if (source) need++;
+    if (!(RBr & ~C)) { anSrc[anSrcN++] = C; if (!(C & U1)) need++; }   /* nothing outside reaches C */
   }
   return need;
+}
+/* Arc consistency for the vertex map, incrementally: rows 0..i−1 are at their fixpoint `from`, row i
+   is new.  Starting from that fixpoint and revising only rows whose endpoint domains changed reaches
+   the same greatest fixpoint as propagate(i + 1) from scratch (constraints were only added). */
+function propagateInc(i, from, dom) {
+  for (var v = 0; v < NV; v++) dom[v] = from[v];
+  var head = 0, tail = 0, ok = true;
+  wlQ[tail++] = i; inWl[i] = 1;
+  while (head !== tail) {
+    var r = wlQ[head]; head = (head + 1) & 31; inWl[r] = 0;
+    var a = src[r], b = tgt[r], base = r * NV, ca = false, cb = false;
+    if (a === b) {
+      var nd = 0, da = dom[a];
+      for (var u = 0; u < NV; u++) if (((da >> u) & 1) && ((Pc[base + u] >> u) & 1)) nd |= 1 << u;
+      if (nd !== da) { dom[a] = nd; ca = true; }
+    } else {
+      var na = 0, nb = 0, da2 = dom[a], db = dom[b];
+      for (var u2 = 0; u2 < NV; u2++) if ((da2 >> u2) & 1) { var W = Pc[base + u2] & db; if (W) { na |= 1 << u2; nb |= W; } }
+      if (na !== da2) { dom[a] = na; ca = true; }
+      if (nb !== db) { dom[b] = nb; cb = true; }
+    }
+    if (!dom[a] || !dom[b]) { ok = false; break; }
+    for (var side = 0; side < 2; side++) {
+      if (!(side ? cb : ca)) continue;
+      var L = incRows[side ? b : a];
+      for (var q = 0; q < L.length; q++) {
+        var r2 = L[q];
+        if (r2 > i || r2 === r || inWl[r2]) continue;
+        inWl[r2] = 1; wlQ[tail] = r2; tail = (tail + 1) & 31;
+      }
+    }
+  }
+  while (head !== tail) { inWl[wlQ[head]] = 0; head = (head + 1) & 31; }
+  return ok;
 }
 /* the source components of the digraph on rows 0..m−1, as bitmasks */
 function sourceComponents(m) {
@@ -650,31 +715,37 @@ function schurCert(i, y) {
   var sc = 1048576 / mx;
   for (k = 0; k < i; k++) cwI[k] = y[k] * 64 >= mx ? Math.ceil(y[k] * sc) : 0;
   cwI[i] = Math.ceil(sc);
-  return certOK(i + 1, cwI);
+  return certRows(i + 1, cwI, (1 << (i + 1)) - 1);
+}
+/* Row stage only (rows 0..m−1 are 0/1 with supports succm): exact check b·(P x)_r ≥ a·x_r for r < m,
+   where P is the leading block (columns in `cols`), summing x over each row's support bits.  (The
+   callers' x is nonzero: its last coordinate is positive.) */
+function certRows(m, x, cols) {
+  for (var r = 0; r < m; r++) {
+    var xr = x[r]; if (xr === 0) continue;
+    var s = 0, t = succm[r] & cols;
+    while (t) { var low = t & -t; s += x[31 - Math.clz32(low)]; t ^= low; }
+    if (!geExact(s, xr)) return false;
+  }
+  return true;
 }
 /* Last row, whole node at once.  Every admissible last row S meets each source component C_j of the
    digraph on rows 0..n−2 (the components are disjoint), so with x = (y(c′), 1) as in schurCert,
    (P_S x)_{n−1} ≥ Σ_j min_{k∈C_j} x_k.  If rows 0..n−2 and this bound pass the exact
    Collatz–Wielandt test, x certifies ρ(P_S) ≥ c for every such S, and the node has no survivors. */
-function schurCertAll(i, y, srcC) {
+function schurCertAll(i, y, srcC, nSrc) {
   var mx = 1, k, j;
   for (k = 0; k < i; k++) if (y[k] > mx) mx = y[k];
   var sc = 1048576 / mx, lo = 0;
   for (k = 0; k < i; k++) cwI[k] = y[k] * 64 >= mx ? Math.ceil(y[k] * sc) : 0;
   cwI[i] = Math.ceil(sc);
-  for (j = 0; j < srcC.length; j++) {
-    var mn = Infinity, C = srcC[j];
-    for (k = 0; k < i; k++) if (((C >> k) & 1) && cwI[k] < mn) mn = cwI[k];
+  for (j = 0; j < nSrc; j++) {
+    var mn = Infinity, t = srcC[j];
+    while (t) { var low = t & -t, xv = cwI[31 - Math.clz32(low)]; if (xv < mn) mn = xv; t ^= low; }
     lo += mn;
   }
   if (lo * cq.bF < cwI[i] * cq.aF * (1 + 1e-9)) return false;     /* float screen */
-  for (var r = 0; r < i; r++) {
-    var xr = cwI[r]; if (xr === 0) continue;
-    var Ar = A[r], s = 0;
-    for (j = 0; j < i + 1; j++) { var v = Ar[j]; if (v) s += v * cwI[j]; }
-    if (!geExact(s, xr)) return false;
-  }
-  return geExact(lo, cwI[i]);
+  return certRows(i, cwI, (1 << (i + 1)) - 1) && geExact(lo, cwI[i]);
 }
 /* b·s ≥ a·x for nonnegative integers s, x (exact) */
 function geExact(s, x) {
@@ -682,23 +753,10 @@ function geExact(s, x) {
   if (cq.small && s < 4294967296 && x < 4294967296 && lhs < 9007199254740992 && rhs < 9007199254740992) return lhs >= rhs;
   return BigInt(s) * cq.b >= BigInt(x) * cq.a;
 }
-/* exact check of an integer Collatz–Wielandt vector x on the leading m×m block: b·(A x)_r ≥ a·x_r */
-function certOK(m, x) {
-  var any = false;
-  for (var r = 0; r < m; r++) {
-    var xr = x[r]; if (xr === 0) continue;
-    any = true;
-    var Ar = A[r], s = 0;
-    for (var j = 0; j < m; j++) { var v = Ar[j]; if (v) s += v * x[j]; }
-    var lhs = s * cq.bF, rhs = xr * cq.aF;                        /* exact while < 2^53 */
-    if (cq.small && s < 4294967296 && lhs < 9007199254740992 && rhs < 9007199254740992) { if (lhs < rhs) return false; }
-    else if (BigInt(s) * cq.b < BigInt(xr) * cq.a) return false;
-  }
-  return any;
-}
 function schurSetup(i) {
   var c = cq.f * (1 + 1 / 4096), B = schurB, y = schurYs[i], n = i, r, k, j;
-  for (r = 0; r < n; r++) { var Ar = A[r]; for (k = 0; k < n; k++) B[r * n + k] = (r === k ? c : 0) - Ar[k]; y[r] = Ar[i]; }
+  var two = i === NE - 2, v = schurV, last = NE - 1;     /* at depth NE−2 also solve for column NE−1 */
+  for (r = 0; r < n; r++) { var Ar = A[r]; for (k = 0; k < n; k++) B[r * n + k] = (r === k ? c : 0) - Ar[k]; y[r] = Ar[i]; if (two) v[r] = Ar[last]; }
   for (k = 0; k < n; k++) {
     var p = B[k * n + k];
     if (p <= 1e-12) return false;
@@ -707,10 +765,27 @@ function schurSetup(i) {
       var f = brk / p;
       for (j = k + 1; j < n; j++) B[r * n + j] -= f * B[k * n + j];
       y[r] -= f * y[k];
+      if (two) v[r] -= f * v[k];
     }
   }
   for (k = n - 1; k >= 0; k--) { var sum = y[k]; for (j = k + 1; j < n; j++) sum -= B[k * n + j] * y[j]; y[k] = sum / B[k * n + k]; }
+  if (two) for (k = n - 1; k >= 0; k--) { var sv = v[k]; for (j = k + 1; j < n; j++) sv -= B[k * n + j] * v[j]; v[k] = sv / B[k * n + k]; }
   return true;
+}
+/* Depth NE−2, row i = NE−2 just chosen as S (surviving).  The last-row node below would compute its
+   Schur vector y′ = B′⁻¹·(column NE−1 of rows ≤ i) with B′ = c′I − P₍≤i₎.  By the bordered (block)
+   inverse, from z = y (column i) and v = B⁻¹·(column NE−1) at this depth:
+     σ = c′ − S_i − Σ_{k<i} S_k z_k,  u = (S_{NE−1} + Σ_{k<i} S_k v_k)/σ,  y′ = (v + u z, u).
+   Then schurCertAll is the same exact test the child would run, without creating the child. */
+function lastRowDead(i, S, z) {
+  var cp = cq.f * (1 + 1 / 4096), v = schurV, w = (S >> i) & 1, t = (S >> (NE - 1)) & 1, k;
+  for (k = 0; k < i; k++) if ((S >> k) & 1) { w += z[k]; t += v[k]; }
+  var sig = cp - w;
+  if (sig <= 1e-9) return false;
+  var u = t / sig, x = childY;
+  for (k = 0; k < i; k++) x[k] = v[k] + z[k] * u;
+  x[i] = u;
+  return schurCertAll(NE - 1, x, anSrc, anSrcN);   /* source components of rows 0..NE−2, from anCandidate */
 }
 /* F₂ test: a homotopy equivalence induces an isomorphism on H₁(Γ; F₂) = Z₁(Γ; F₂), and on 1-chains
    f_# = M mod 2 (M ≡ the signed crossing matrix mod 2).  So the images of a cycle basis must be
@@ -912,7 +987,7 @@ function rows(i) {
   }
   var full = (1 << NE) - 1, rest = NE - i - 1;
   var mask = (1 << (i + 1)) - 1, ds = decStamp[i], dv = decVal[i];
-  var nodeId = 0, ver = -1, haveY = false, prunedT = [], y = schurYs[i];
+  var nodeId = 0, ver = -1, haveY = false, prunedT = [], y = schurYs[i], anReady = false;
   var srcC = null;
   if (i === NE - 1) {
     /* last row: rows 0..NE−2 all reach row NE−1 (checked at the previous level), so the matrix is
@@ -949,20 +1024,19 @@ function rows(i) {
       ver = cqVer; nodeId = ++nodeCounter; prunedT = [];
       haveY = i === 0 || schurSetup(i);
       if (!haveY && confirmRhoGe(i)) return;       /* the fixed rows alone already reach ρ ≥ c */
-      if (srcC && haveY && schurCertAll(i, y, srcC)) { stats.exactChecks++; stats.nodeCerts++; return; }
+      if (srcC && haveY && schurCertAll(i, y, srcC, srcC.length)) { stats.exactChecks++; stats.nodeCerts++; return; }
     }
     var T = S & mask, dec = ds[T] === nodeId ? dv[T] : 0;
     if (dec === 2) continue;                       /* cached: ρ ≥ c (exactly confirmed) */
     succm[i] = S;
     if (i + 1 < NE) {
-      var assigned = (1 << (i + 1)) - 1, good = 0, ch = true;
-      for (var r = 0; r <= i; r++) if (succm[r] & ~assigned) good |= 1 << r;
-      while (ch) { ch = false; for (var r2 = 0; r2 <= i; r2++) if (!((good >> r2) & 1) && (succm[r2] & good)) { good |= 1 << r2; ch = true; } }
-      if (good !== assigned) continue;
-      if (curSum + popc[S] + Math.max(rest, entriesNeeded(i + 1)) > SMAX) continue;
+      if (!anReady) { anPrepare(i); anReady = true; }
+      var en = anCandidate(i, S);                  /* closure: every row reaches an unassigned row */
+      if (en < 0) continue;
+      if (curSum + popc[S] + Math.max(rest, en) > SMAX) continue;
     }
     for (var u = 0; u < NV; u++) Pc[i * NV + u] = pm[S * NV + u];
-    if (!propagate(i + 1, domScratch)) continue;
+    if (!propagateInc(i, domAt[i], domAt[i + 1])) continue;
     for (var j = 0; j < NE; j++) A[i][j] = (S >> j) & 1;
     if (dec === 0) {
       var isPruned = false;
@@ -984,9 +1058,12 @@ function rows(i) {
       if (ver === cqVer) { ds[T] = nodeId; dv[T] = dec; }
     }
     if (dec === 1) {
-      curSum += popc[S];
-      rows(i + 1);
-      curSum -= popc[S];
+      if (i === NE - 2 && i > 0 && haveY && lastRowDead(i, S, y)) { stats.exactChecks++; stats.nodeCerts++; }  /* uses anSrc */
+      else {
+        curSum += popc[S];
+        rows(i + 1);
+        curSum -= popc[S];
+      }
     }
     for (var j2 = 0; j2 < NE; j2++) A[i][j2] = 0;
   }
@@ -1136,6 +1213,11 @@ function buildPairMasks() {
   for (var d = 0; d < NE; d++) { decStamp.push(new Int32Array(1 << (d + 1))); decVal.push(new Int8Array(1 << (d + 1))); schurYs.push(new Float64Array(NE + 1)); }
   Pc = new Int32Array(NE * NV);
   succm = new Int32Array(NE); posI = new Int32Array(NE * NE); posJ = new Int32Array(NE * NE);
+  anReach = []; anRB = []; domAt = [];
+  for (var d2 = 0; d2 <= NE; d2++) { anReach.push(new Int32Array(NE)); anRB.push(new Int32Array(NE)); domAt.push(new Int32Array(NV).fill((1 << NV) - 1)); }
+  anTo = new Int32Array(NE + 1); anOut = new Int32Array(NE + 1); anOk = new Int32Array(NE + 1); anCov = new Int32Array(NE + 1);
+  incRows = []; for (var v2 = 0; v2 < NV; v2++) incRows.push([]);
+  for (var e3 = 0; e3 < NE; e3++) { incRows[src[e3]].push(e3); if (tgt[e3] !== src[e3]) incRows[tgt[e3]].push(e3); }
 }
 
 /* ------------------------------------------------------------------ symmetry

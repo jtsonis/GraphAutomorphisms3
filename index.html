@@ -1244,10 +1244,8 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     var h = '';
     h += '<p class="big">λ* ≈ ' + m.lambdaDecimal + '</p>';
     h += '<p>λ* is the largest real root of <span class="mono">' + polyFmt(m.minpoly) + '</span>' +
-         (m.minpolyIrreducible ? ' — its minimal polynomial (irreducibility certified by factorization patterns modulo primes).'
+         (m.minpolyIrreducible ? ' which is its minimal polynomial.'
                                : ' (a factor of the characteristic polynomial; irreducibility not certified).') + '</p>';
-    h += '<p class="small">Exhaustive: every irreducible expanding train-track homotopy equivalence of this graph has stretch ' +
-         'factor ≥ λ*. The digits shown are certified (exact interval arithmetic).</p>';
     h += '<p><b>' + m.maps.toLocaleString() + '</b> map' + (m.maps === 1 ? '' : 's') + ' and <b>' + m.matrices.toLocaleString() +
          '</b> transition matri' + (m.matrices === 1 ? 'x' : 'ces') + ' attain λ*.</p>';
 
@@ -1257,8 +1255,8 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     h += '</ul><p class="small">Edge images (e<sub>i</sub> runs from its first to its second vertex; ē<sub>i</sub> is e<sub>i</sub> reversed)</p><ul class="imgs">';
     for (var e = 0; e < n; e++) h += '<li>e' + e + ' (' + g.src[e] + '→' + g.tgt[e] + ') ↦ ' + ex.paths[e].map(letter).join(' ') + '</li>';
     h += '</ul>';
-    h += '<p class="small">Checked: graph map, train track (no illegal turn is ever taken), irreducible, expanding, and a homotopy ' +
-         'equivalence (the images of a free basis of π₁ fold, by Stallings folding, to the whole free group).</p></div>';
+    h += '<p class="small">Checked: graph map, train track, irreducible, expanding, and a homotopy ' +
+         'equivalence.</p></div>';
 
     var treeEdges = [], gens = [];
     for (var e2 = 0; e2 < n; e2++) { if (m.tree[e2]) treeEdges.push('e' + e2); else gens.push(e2); }
@@ -1269,7 +1267,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     for (var k = 0; k < gens.length; k++) h += '<li>' + genStr(k + 1) + ' ↦ ' + wordStr(ex.images[k]) + '</li>';
     h += '</ul></div>';
 
-    h += '<div class="section"><h3>Transition matrix</h3><p class="small">Row e<sub>i</sub>, column e<sub>j</sub>: number of times f(e<sub>j</sub>) crosses e<sub>i</sub> (column j is the image of e<sub>j</sub>).</p>';
+    h += '<div class="section"><h3>Example Transition Matrix</h3><p class="small">Row e<sub>i</sub>, column e<sub>j</sub>: number of times f(e<sub>i</sub>) crosses e<sub>j</sub>.</p>';
     h += '<table class="mat"><tr><th></th>';
     for (var j = 0; j < n; j++) h += '<th>e' + j + '</th>';
     h += '</tr>';

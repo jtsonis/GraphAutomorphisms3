@@ -1267,7 +1267,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     for (var k = 0; k < gens.length; k++) h += '<li>' + genStr(k + 1) + ' ↦ ' + wordStr(ex.images[k]) + '</li>';
     h += '</ul></div>';
 
-    h += '<div class="section"><h3>Example Transition Matrix</h3><p class="small">Row e<sub>i</sub>, column e<sub>j</sub>: number of times f(e<sub>i</sub>) crosses e<sub>j</sub>.</p>';
+    h += '<div class="section"><h3>Example Transition Matrix</h3><p class="small">Column e<sub>i</sub>, row e<sub>j</sub>: number of times f(e<sub>i</sub>) crosses e<sub>j</sub>.</p>';
     h += '<table class="mat"><tr><th></th>';
     for (var j = 0; j < n; j++) h += '<th>e' + j + '</th>';
     h += '</tr>';

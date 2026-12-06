@@ -78,10 +78,10 @@
         <option value="0-0 0-0 0-0">rose R₃</option>
         <option value="0-1 0-1 0-1">3-Onion (3 edges, 2 vertices)</option>
         <option value="0-1 0-1 0-1 0-1">4-Onion</option>
-        <option value="0-0 0-1 1-1">barbell (rank 2)</option>
         <option value="0-1 0-2 0-3 1-2 1-3 2-3">K₄</option>
-        <option value="0-1 1-2 2-0">cycle (rank 1)</option>
-        <option value="0-1 1-2 1-3">tree (rank 0)</option>
+        <option value="0-0 0-1 1-1">Barbell</option>
+        <option value="0-1 1-2 2-0">Cycle</option>
+        <option value="0-1 1-2 1-3">Tree</option>
       </select>
       <button id="layoutBtn" title="Place the vertices on a circle">Re-layout</button>
       <button id="clearBtn">Clear</button>
@@ -1230,11 +1230,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     }
     if (m.kind === 'barbell') {
       out.innerHTML = '<p class="big">λ* = NaN</p><p>This is the rank-2 barbell (a loop at each of two vertices joined by an edge). ' +
-        'It carries <b>no</b> irreducible expanding train-track homotopy equivalence, by a proof rather than a search: ' +
-        'with basepoint v₀ and π₁ = ⟨x = a, y = c b c̄⟩, the commutator loop γ = a c b c̄ ā c b̄ c̄ uses only the four turns ' +
-        'at the bridge, all of which become legal for an irreducible expanding train track, so the cyclically reduced length of ' +
-        'f<sup>k</sup>(γ) is unbounded; but every automorphism of F₂ maps [x, y] to a conjugate of [x, y]<sup>±1</sup> ' +
-        '(Nielsen), which has cyclically reduced length 8. (Details: SECOND_SEARCH_NOTES.md of the earlier search repository.)</p>';
+        'It carries <b>no</b> irreducible expanding train-track homotopy equivalence!</p>';
       return;
     }
     var ex = m.example, n = g.src.length;

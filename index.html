@@ -1506,6 +1506,15 @@ function isBarbell(g) {          /* two vertices, a loop at each, one edge betwe
   for (var e = 0; e < 3; e++) { if (g.src[e] === g.tgt[e]) loops[g.src[e]]++; else bridges++; }
   return loops[0] === 1 && loops[1] === 1 && bridges === 1;
 }
+/* a vertex of valence 1 (a loop counts twice), or −1.  Such a graph carries no irreducible expanding
+   train-track map: see the 'leaf' message in renderDone for the proof. */
+function leafVertex(g) {
+  var deg = [];
+  for (var v = 0; v < g.nv; v++) deg.push(0);
+  for (var e = 0; e < g.src.length; e++) { deg[g.src[e]]++; deg[g.tgt[e]]++; }
+  for (var w = 0; w < g.nv; w++) if (deg[w] === 1) return w;
+  return -1;
+}
 
 /* the list of caps: every pass is complete for stretch < CAP */
 function capList() {
@@ -1523,6 +1532,8 @@ function run(msg) {
   if (r === 0) { post({ type: 'done', kind: 'tree' }); return; }
   if (r === 1) { post({ type: 'done', kind: 'Z' }); return; }
   if (isBarbell(g)) { post({ type: 'done', kind: 'barbell' }); return; }
+  var leaf = leafVertex(g);
+  if (leaf >= 0) { post({ type: 'done', kind: 'leaf', vertex: leaf }); return; }
   charCache = new Map();
   if (mode !== 'search' && g.src.length <= 30 && g.nv <= 30) {
     setupGraph(g, false);
@@ -1651,7 +1662,8 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     var val = valences(g), low = [];
     for (var v = 0; v < g.nv; v++) if (val[v] < 3) low.push('v' + v + ' (valence ' + val[v] + ')');
     if (conn && low.length) s += '<br><span class="note">Note: vertices of valence &lt; 3: ' + low.join(', ') +
-      '. The search runs on the graph exactly as entered.</span>';
+      (rank >= 2 && val.indexOf(1) >= 0 ? '. A vertex of valence 1 rules out irreducible expanding train-track maps, so no search is needed.'
+                                        : '. The search runs on the graph exactly as entered.') + '</span>';
     if (g.src.length > 12) s += '<br><span class="note">Warning: with more than 12 edges the search can take a very long time.</span>';
     info.innerHTML = s;
   }
@@ -1883,6 +1895,17 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     if (m.kind === 'barbell') {
       out.innerHTML = '<p class="big">λ* = NaN</p><p>This is the rank-2 barbell (a loop at each of two vertices joined by an edge). ' +
         'It carries <b>no</b> irreducible expanding train-track homotopy equivalence!</p>';
+      return;
+    }
+    if (m.kind === 'leaf') {
+      out.innerHTML = '<p class="big">λ* = NaN</p><p>Vertex v' + m.vertex + ' has valence 1, so the graph carries <b>no</b> irreducible ' +
+        'expanding train-track homotopy equivalence, and the search is not run.</p><p class="small">Proof. Let e be the edge at that ' +
+        'vertex. A reduced edge path cannot pass through the vertex (it would backtrack along e), so it crosses e at most twice: as ' +
+        'its first or its last edge. Let f be a train-track map with transition matrix M (M<sub>e′e″</sub> = the number of times ' +
+        'f(e′) crosses e″). Each f<sup>k</sup>(e′) is reduced, so no cancellation occurs and (M<sup>k</sup>)<sub>e′e</sub>, the ' +
+        'number of times f<sup>k</sup>(e′) crosses e, is at most 2. If M were irreducible with Perron–Frobenius eigenvalue λ &gt; 1, ' +
+        'a positive vector w with wM = λw would give λ<sup>k</sup>w<sub>e</sub> = Σ<sub>e′</sub> w<sub>e′</sub>(M<sup>k</sup>)<sub>e′e</sub> ' +
+        '≤ 2Σ<sub>e′</sub> w<sub>e′</sub> for every k, which is impossible.</p>';
       return;
     }
     var ex = m.example, n = g.src.length;

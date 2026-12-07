@@ -105,6 +105,8 @@
 
 <!-- ======================================================================================
      Search worker.  Runs in a Web Worker (created from this text), so the page stays responsive.
+     With several cores it splits each pass into subtrees and hands them to helper workers built
+     from the same text (runParallel); the result is the one the sequential search gives.
 
      WHAT IS SEARCHED.  A valid map is a graph map f : Γ → Γ (vertices to vertices, each edge to a
      reduced edge path) that is
@@ -135,7 +137,8 @@
      ====================================================================================== -->
 <script id="worker-src" type="text/plain">
 'use strict';
-var post = function (m) { postMessage(m); };
+var postBuf = null;              /* while set, messages wait here (a timed run in runParallel) */
+var post = function (m) { if (postBuf) postBuf.push(m); else postMessage(m); };
 
 /* ------------------------------------------------------------------ BigInt polynomials
    A polynomial is an array of BigInt, index = degree, no trailing zeros ([] = 0). */
@@ -496,6 +499,9 @@ var cwReach = new Int32Array(32), cwX = new Float64Array(32), cwY = new Float64A
 var symN = 0, symG = 1, symW = 1, symInv, symLo, symHi, symAct, symPtr, symCnt;   /* symmetry (buildSymmetry) */
 var capAlg, best, bestVer, bestMaps, bestMats, bestExample, leafSt;
 var stats, lastPost, runStart, curCapLabel, charCache;
+var unitList = null, unitLen = 0, uCur = new Int32Array(18), uEnd = new Int32Array(18), supPos;   /* parallel search: */
+var collectAt = -1, collected = null;                                                             /* see runParallel */
+var deadline = 0, stopNow = false;   /* a timed run (runParallel): past the deadline every node returns at once */
 
 function startOf(d) { return (d & 1) ? tgt[d >> 1] : src[d >> 1]; }
 function endOf(d) { return (d & 1) ? src[d >> 1] : tgt[d >> 1]; }
@@ -911,6 +917,7 @@ function tick() {
   stats.nodes++;
   if ((stats.nodes & 2047) === 0) {
     var t = Date.now();
+    if (deadline && t > deadline) stopNow = true;
     if (t - lastPost > 400) { lastPost = t; postProgress(); }
   }
 }
@@ -1076,6 +1083,8 @@ function stallingsFull(words, r) {
 /* ---- enumeration (port of matenum3) */
 function rows(i) {
   tick();
+  if (stopNow) return;                             /* a timed run that ran out of time (see runParallel) */
+  if (i === collectAt) { collected.push(Array.from(succm.subarray(0, i))); return; }   /* a unit: see runParallel */
   if (i === NE) {
     /* the σ still undecided here fix Z; the others make σZ larger.  Orbit–stabilizer gives |G·Z|. */
     if (symN) {
@@ -1108,7 +1117,15 @@ function rows(i) {
   }
   for (var k = 0; k < supl.length; k++) {
     var S = supl[k];
-    if (curSum + popc[S] + rest > SMAX) break;    /* Ham–Song; supl is sorted by size, and each later row adds ≥ 1 */
+    if (curSum + popc[S] + rest > SMAX || stopNow) break;   /* Ham–Song; supl is sorted by size, and each later row adds ≥ 1 */
+    if (i < unitLen) {                             /* a chunk: only the rows leading to its units (see runParallel) */
+      var u0 = uCur[i], u1 = uEnd[i];
+      while (u0 < u1 && supPos[unitList[u0][i]] < k) u0++;
+      uCur[i] = u0;
+      if (u0 === u1 || unitList[u0][i] !== S) continue;
+      var u2 = u0 + 1; while (u2 < u1 && unitList[u2][i] === S) u2++;
+      uCur[i + 1] = u0; uEnd[i + 1] = u2;          /* the units below S */
+    }
     if (notLast) {
       if (!(S & okHi)) continue;                   /* row i reaches no unassigned row */
       if (curSum + popc[S] + popc[full & ~(cov | S)] > SMAX) continue;   /* uncovered columns (see anCandidate) */
@@ -1192,6 +1209,7 @@ function rows(i) {
 }
 function weights(k) {
   tick();
+  if (stopNow) return;
   if (k === npos) { leaf(); return; }
   var i = posI[k], j = posJ[k], orig = A[i][j];
   var last = (k + 1 === npos) || posI[k + 1] !== i;
@@ -1206,7 +1224,7 @@ function weights(k) {
       for (var u2 = 0; u2 < NV; u2++) Pc[i * NV + u2] = save[u2];
     }
     A[i][j] += 1; curSum++;
-    if (curSum > SMAX || prune(NE)) break;
+    if (curSum > SMAX || stopNow || prune(NE)) break;
   }
   curSum -= A[i][j] - orig;
   A[i][j] = orig;
@@ -1263,7 +1281,7 @@ function onValid(imgs) {
     best = leafSt.rho; bestVer++; bestMaps = 0; bestMats = 0; bestExample = null;
     leafSt.cmp = 0; leafSt.ver = bestVer; leafSt.counted = false;
     setThresholdFromBest();
-    post({ type: 'improved', cap: curCapLabel, value: algFloat(best) });
+    post({ type: 'improved', cap: curCapLabel, value: algFloat(best), matrix: matrixCopy() });
   }
   if (leafSt.cmp === 0) {
     bestMaps += symW;                    /* each map stands for its orbit under the symmetry group */
@@ -1331,6 +1349,7 @@ function buildPairMasks() {
   popc = new Int8Array(1 << NE);
   for (var S2 = 1; S2 < (1 << NE); S2++) popc[S2] = popc[S2 >> 1] + (S2 & 1);
   supl.sort(function (x, y) { return popc[x] - popc[y] || x - y; });
+  supPos = new Int32Array(1 << NE); for (var k5 = 0; k5 < supl.length; k5++) supPos[supl[k5]] = k5;
   decStamp = []; decVal = []; schurYs = []; schurXs = []; schurWs = []; schurBVer.fill(-1);
   for (var d = 0; d < NE; d++) { decStamp.push(new Int32Array(1 << (d + 1))); decVal.push(new Int8Array(1 << (d + 1))); schurYs.push(new Float64Array(NE + 1)); schurXs.push(new Float64Array(NE + 1)); schurWs.push(new Float64Array(NE * NE)); }
   Pc = new Int32Array(NE * NV);
@@ -1541,15 +1560,24 @@ function run(msg) {
   }
   if (g.src.length > 16 || g.nv > 16) { post({ type: 'error', message: 'At most 16 edges and 16 vertices are supported by the search.' }); return; }
   setupGraph(g, true);
+  initStats();
+  var caps = capList(), P = Math.min(16, msg.threads | 0);   /* helper workers: one per core */
+  if (P >= 2 && NE >= 6 && msg.src && typeof Worker === 'function' && typeof Blob === 'function') runParallel(g, caps, P, msg.src);
+  else runPasses(caps, 0);
+}
+function initStats() {
   stats = { nodes: 0, leaves: 0, tt: 0, valid: 0, matrices: 0, exactChecks: 0, bigintChecks: 0, mod2: 0, nodeCerts: 0, symCuts: 0 };
   lastPost = Date.now(); runStart = Date.now();
-  var caps = capList();
-  for (var ci = 0; ci < caps.length; ci++) {
-    var c = caps[ci];
-    curCapLabel = fmtCap(c);
-    capAlg = rationalAlg(c[0], c[1]); capAlg.a = c[0]; capAlg.b = c[1];
-    setThreshold(c[0], c[1]); curSum = 0;
-    best = null; bestVer = 0; bestMaps = 0; bestMats = 0; bestExample = null;
+}
+function beginPass(c) {          /* the pass for stretch < CAP = c[0]/c[1] */
+  curCapLabel = fmtCap(c);
+  capAlg = rationalAlg(c[0], c[1]); capAlg.a = c[0]; capAlg.b = c[1];
+  setThreshold(c[0], c[1]); curSum = 0;
+  best = null; bestVer = 0; bestMaps = 0; bestMats = 0; bestExample = null;
+}
+function runPasses(caps, ci) {   /* the sequential search, from pass ci on */
+  for (; ci < caps.length; ci++) {
+    beginPass(caps[ci]);
     var before = { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid };
     post({ type: 'pass', cap: curCapLabel });
     rows(0);
@@ -1559,6 +1587,217 @@ function run(msg) {
     post({ type: 'passdone', info: passInfo });
   }
   post({ type: 'error', message: 'Gave up after the largest cap.' });
+}
+
+/* ---------------------------------------------------------------- parallel search
+   The pass for a cap is split into units: the nodes at depth collectAt that rows() reaches, in DFS
+   order (a shallow run at threshold CAP lists them).  Helper workers, built from this same text,
+   search runs of consecutive units ("chunks").  A chunk is one run of rows() that, at depth
+   i < unitLen, follows only the rows leading to its units (they come in the order rows() tries
+   them) and applies every test exactly as the sequential search does, and below depth unitLen
+   searches each unit's whole subtree.  A chunk starts from the least
+   stretch β known when it is handed out: it prunes at the threshold for β (> β; CAP if there is no
+   β yet), counts the maps whose stretch equals its own best, and lowers its best when it finds a
+   smaller stretch.  Every threshold exceeds λ*, the least stretch < CAP, so a chunk whose subtrees
+   contain a map of stretch λ* ends with best λ* and has counted every such map.  Hence λ* is the
+   least best over the chunks, the maps and matrices attaining it are the sums over the chunks with
+   best λ*, and the example is the one from the first such chunk in DFS order, i.e. the first map
+   attaining λ* in DFS order, as in the sequential search.  A helper long busy with a worse best
+   than the current one may be replaced and its chunk searched again from the start, so every unit
+   is counted exactly once.  If a helper fails, the pass is rerun sequentially. */
+function helperSetup(m) {
+  charCache = new Map();
+  setupGraph(m.graph, true);
+  initStats();
+  post({ type: 'ready' });
+}
+function runChunk(m) {
+  var t0 = Date.now(), c = m.cap;
+  curCapLabel = m.capLabel;
+  capAlg = rationalAlg(c[0], c[1]); capAlg.a = c[0]; capAlg.b = c[1];
+  curSum = 0; bestVer = 0; bestMaps = 0; bestMats = 0; bestExample = null;
+  if (m.best) { best = perronOf(m.best); setThresholdFromBest(); }
+  else { best = null; setThreshold(c[0], c[1]); }
+  unitList = m.prefixes; unitLen = unitList[0].length; uCur[0] = 0; uEnd[0] = unitList.length;
+  rows(0);
+  unitList = null; unitLen = 0;
+  post({ type: 'chunkDone', id: m.id, maps: bestMaps, mats: bestMats, example: bestMaps ? bestExample : null, stats: stats, ms: Date.now() - t0 });
+}
+function runParallel(g, caps, P, srcText) {
+  var url = URL.createObjectURL(new Blob([srcText], { type: 'text/javascript' }));
+  var slots = [], failed = false, ci = -1, retired = {};
+  for (var k0 in stats) retired[k0] = 0;
+  var units = null, nextU = 0, requeue = [], busy = 0, gBest = null, gBestM = null, acc = null, base = null;
+  var doneU = 0, doneMs = 0;     /* units and helper time of the chunks finished in this pass (chunk sizes) */
+  var timed = true, lastMs = 0, curDone = false;   /* passes are first tried on this thread (see nextPass) */
+  function addCounts(t, s) {
+    if (!s) return;
+    for (var k in t) if (typeof s[k] === 'number') t[k] += s[k];
+  }
+  function totals(full) {        /* the counts of this worker, of replaced helpers and of every helper (cumulative) */
+    var t = {}, k;
+    for (k in stats) t[k] = stats[k];
+    addCounts(t, retired);
+    for (k = 0; k < slots.length; k++) addCounts(t, full ? slots[k].full : slots[k].live);
+    return t;
+  }
+  function spawn(h) {            /* a helper builds its tables, says 'ready', then takes chunks */
+    var slot = { w: new Worker(url), ready: false, chunk: null, live: null, full: null };
+    slot.w.onmessage = function (ev) {
+      if (failed || slots[h] !== slot) return;          /* from a replaced helper: ignored */
+      try { onHelper(h, slot, ev.data); }
+      catch (err) { failed = true; stopHelpers(); post({ type: 'error', message: String(err && err.stack || err) }); }
+    };
+    slot.w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); if (slots[h] === slot) fallBack(); };
+    slot.w.postMessage({ cmd: 'setup', graph: g });
+    slots[h] = slot;
+  }
+  function stopHelpers() { for (var k = 0; k < slots.length; k++) slots[k].w.terminate(); slots = []; URL.revokeObjectURL(url); }
+  function fallBack() {
+    if (failed) return;
+    failed = true;
+    var t = totals(false); stopHelpers(); stats = t;
+    post({ type: 'note', message: 'The parallel search failed; the search continues on one thread.' });
+    runPasses(caps, curDone ? ci + 1 : ci);
+  }
+  function dispatch(h) {         /* the earliest returned chunk first, else the next units (small chunks) */
+    var slot = slots[h], ch;
+    if (!units || !slot.ready || slot.chunk) return;
+    if (requeue.length) ch = requeue.shift();
+    else if (nextU < units.length) {
+      /* about 20 ms of work per chunk once the time per unit is known (16 units until then), and at
+         most an eighth of what is left per helper, so that the helpers finish together */
+      var left = units.length - nextU, size = doneU >= 64 ? Math.round(20 * doneU / Math.max(doneMs, 1)) : 16;
+      size = Math.max(1, Math.min(size, 4096, Math.ceil(left / (8 * P))));
+      ch = { id: nextU, prefixes: units.slice(nextU, nextU + size) };
+      nextU += size;
+    } else return;
+    ch.best = gBest;             /* the best this chunk starts from */
+    ch.t0 = Date.now();
+    slot.chunk = ch; busy++;
+    slot.w.postMessage({ cmd: 'chunk', id: ch.id, cap: caps[ci], capLabel: curCapLabel, best: gBestM, prefixes: ch.prefixes });
+  }
+  function restartStale() {
+    /* a helper that has spent 250 ms on its chunk while searching from a best more than 2% above the
+       current one prunes much less than it now could: it is replaced, its partial work is dropped,
+       and its chunk goes back to the queue (so it is searched once, in full).  Most chunks end well
+       within 250 ms, sooner than a new helper starts.  The 2% and the 250 ms only decide what is faster. */
+    if (!gBest) return;
+    var now = algFloat(gBest), capF = Number(caps[ci][0]) / Number(caps[ci][1]), t = Date.now();
+    for (var h = 0; h < slots.length; h++) {
+      var slot = slots[h], ch = slot.chunk;
+      if (!ch || t - ch.t0 < 250 || now >= 0.98 * (ch.best ? algFloat(ch.best) : capF)) continue;
+      addCounts(retired, slot.live);
+      slot.w.terminate(); busy--;
+      var q = 0; while (q < requeue.length && requeue[q].id < ch.id) q++;
+      requeue.splice(q, 0, { id: ch.id, prefixes: ch.prefixes });
+      spawn(h);
+    }
+    for (var h2 = 0; h2 < slots.length; h2++) dispatch(h2);
+  }
+  function algOf(M) {            /* the Perron root of M, refined (as setThresholdFromBest does) for algFloat */
+    var a = perronOf(M);
+    refine(a, Math.max(a.k, 24));
+    return a;
+  }
+  function improve(alg, M) {     /* a helper found a valid map of stretch alg (matrix M) */
+    if (gBest && cmpAlg(alg, gBest) >= 0) return;
+    gBest = alg; gBestM = M;
+    post({ type: 'improved', cap: curCapLabel, value: algFloat(alg) });
+    restartStale();
+  }
+  function nextPass() {
+    if (++ci >= caps.length) { stopHelpers(); post({ type: 'error', message: 'Gave up after the largest cap.' }); return; }
+    beginPass(caps[ci]); curDone = false;
+    base = totals(true);
+    post({ type: 'pass', cap: curCapLabel });
+    if (timed) {
+      /* Try the pass on this thread for twice the time of the previous pass (between 120 and 300 ms):
+         small passes finish faster here than split up.  Past the deadline every node returns at once
+         through its normal exit (stopNow), so the search state is restored as after any pass; the
+         partial run is then dropped (its counts and messages with it) and this pass and all later
+         ones run in parallel. */
+      var snap = {}; for (var k1 in stats) snap[k1] = stats[k1];
+      var tStart = Date.now();
+      postBuf = []; stopNow = false; deadline = tStart + Math.min(300, Math.max(120, 2 * lastMs));
+      try { rows(0); }
+      finally { deadline = 0; var held = postBuf; postBuf = null; lastMs = Date.now() - tStart; }
+      if (stopNow) {
+        stopNow = false; timed = false;
+        stats = snap; beginPass(caps[ci]);
+      }
+    }
+    if (timed) {
+      for (var q = 0; q < held.length; q++) post(held[q]);
+      var t1 = totals(true);
+      var info1 = { cap: curCapLabel, nodes: t1.nodes - base.nodes, leaves: t1.leaves - base.leaves,
+                    tt: t1.tt - base.tt, valid: t1.valid - base.valid };
+      curDone = true;
+      if (best) { stopHelpers(); stats = t1; finish(info1); return; }
+      post({ type: 'passdone', info: info1 });
+      setTimeout(function () { if (!failed) nextPass(); }, 0);   /* lets the helpers' messages in */
+      return;
+    }
+    for (var d = 1; ; d++) {      /* the units: nodes at the first depth with ≥ 128·P of them (at most NE − 3) */
+      collected = []; collectAt = d;
+      rows(0);
+      collectAt = -1;
+      if (collected.length >= 128 * P || d >= NE - 3) break;
+    }
+    units = collected; collected = null; nextU = 0; requeue = []; busy = 0; doneU = 0; doneMs = 0;
+    gBest = null; gBestM = null; acc = { best: null, maps: 0, mats: 0, ex: null, id: -1 };
+    for (var h = 0; h < slots.length; h++) dispatch(h);
+    if (!busy && !units.length) endPass();
+  }
+  function endPass() {
+    if (gBest && !acc.best) throw new Error('internal error: a valid map was found but no chunk counted it');
+    var t = totals(true);
+    var passInfo = { cap: curCapLabel, nodes: t.nodes - base.nodes, leaves: t.leaves - base.leaves,
+                     tt: t.tt - base.tt, valid: t.valid - base.valid };
+    units = null; curDone = true;
+    if (acc.best) {
+      stopHelpers();
+      best = acc.best; bestMaps = acc.maps; bestMats = acc.mats; bestExample = acc.ex; stats = t;
+      finish(passInfo);
+      return;
+    }
+    post({ type: 'passdone', info: passInfo });
+    nextPass();
+  }
+  function onHelper(h, slot, m) {
+    if (m.type === 'ready') {
+      slot.ready = true;
+      dispatch(h);
+    } else if (m.type === 'progress') {
+      slot.live = m;
+      if (units) restartStale();
+      var now = Date.now();
+      if (now - lastPost > 400) {
+        lastPost = now;
+        var t = totals(false);
+        post({ type: 'progress', cap: curCapLabel, nodes: t.nodes, leaves: t.leaves, tt: t.tt, valid: t.valid,
+               best: gBest ? algFloat(gBest) : null });
+      }
+    } else if (m.type === 'improved') {
+      var a = algOf(m.matrix);
+      if (slot.chunk) slot.chunk.best = a;              /* the helper now prunes from this best */
+      improve(a, m.matrix);
+    } else if (m.type === 'chunkDone') {
+      doneU += slot.chunk.prefixes.length; doneMs += m.ms;
+      slot.full = m.stats; slot.live = m.stats; slot.chunk = null; busy--;
+      if (m.maps > 0) {          /* m.example.matrix has stretch equal to the chunk's best */
+        var alg = algOf(m.example.matrix), cmp = acc.best ? cmpAlg(alg, acc.best) : -1;
+        if (cmp < 0 || (cmp === 0 && m.id < acc.id)) { acc.best = alg; acc.ex = m.example; acc.id = m.id; }
+        if (cmp < 0) { acc.maps = m.maps; acc.mats = m.mats; } else if (cmp === 0) { acc.maps += m.maps; acc.mats += m.mats; }
+        improve(alg, m.example.matrix);
+      }
+      dispatch(h);
+      if (!busy && !requeue.length && nextU >= units.length) endPass();
+    } else if (m.type === 'error') fallBack();
+  }
+  try { for (var h = 0; h < P; h++) spawn(h); }
+  catch (err) { failed = true; stopHelpers(); runPasses(caps, 0); return; }
+  nextPass();
 }
 function polyStr(c) { return c.map(function (x) { return x.toString(); }); }
 function finish(passInfo) {
@@ -1581,8 +1820,12 @@ function finish(passInfo) {
 
 if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
   self.onmessage = function (ev) {
-    try { run(ev.data); }
-    catch (err) { post({ type: 'error', message: String(err && err.stack || err) }); }
+    var d = ev.data;
+    try {
+      if (d && d.cmd === 'setup') helperSetup(d);        /* helper workers (runParallel) */
+      else if (d && d.cmd === 'chunk') runChunk(d);
+      else run(d);
+    } catch (err) { post({ type: 'error', message: String(err && err.stack || err) }); }
   };
 }
 </script>
@@ -1816,12 +2059,16 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     logEl.innerHTML = ''; logWrap.style.display = 'none';
     out.innerHTML = '<p class="small">Searching…</p>';
     statusEl.textContent = '';
-    var blob = new Blob([document.getElementById('worker-src').textContent], { type: 'text/javascript' });
-    worker = new Worker(URL.createObjectURL(blob));
+    var src = document.getElementById('worker-src').textContent;
+    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     worker.onmessage = onWorker;
     worker.onerror = function (e) { finishRun(); out.innerHTML = '<p class="err">Worker error: ' + esc(e.message) + '</p>'; };
     setRunning(true); startTimer();
-    worker.postMessage({ graph: g, mode: mode });
+    worker.postMessage({ graph: g, mode: mode, src: src, threads: threadCount() });
+  }
+  function threadCount() {       /* the page's ?threads=N overrides the number of cores */
+    var q = /[?&]threads=(\d+)/.exec(location.search);
+    return q ? +q[1] : (navigator.hardwareConcurrency || 1);
   }
   stopBtn.addEventListener('click', function () {
     if (!worker) return;

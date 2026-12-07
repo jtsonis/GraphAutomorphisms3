@@ -501,7 +501,9 @@ var capAlg, best, bestVer, bestMaps, bestMats, bestExample, leafSt;
 var stats, lastPost, runStart, curCapLabel, charCache;
 var unitList = null, unitLen = 0, uCur = new Int32Array(18), uEnd = new Int32Array(18), supPos;   /* parallel search: */
 var collectAt = -1, collected = null;                                                             /* see runParallel */
-var deadline = 0, stopNow = false;   /* a timed run (runParallel): past the deadline every node returns at once */
+var deadline = 0, nodeLimit = 0, stopNow = false;   /* a timed run or a probe: past the deadline or the node limit
+                                                      every node returns at once */
+var smaxCap = Infinity, prevPassNodes = 0;          /* see probeSeed */
 
 function startOf(d) { return (d & 1) ? tgt[d >> 1] : src[d >> 1]; }
 function endOf(d) { return (d & 1) ? src[d >> 1] : tgt[d >> 1]; }
@@ -513,7 +515,7 @@ function setThreshold(a, b) {
   cq.a = a; cq.b = b; cq.f = Number(a) / Number(b); cqVer++;
   cq.small = a < 2147483648n && b < 2147483648n; cq.aF = Number(a); cq.bF = Number(b); cq.bPow2 = (b & (b - 1n)) === 0n;
   var n = BigInt(NE), k = (a ** n - 1n) / (b ** n);
-  SMAX = k > 1000000000n ? 1e12 : NE - 1 + Number(k);
+  SMAX = Math.min(smaxCap, k > 1000000000n ? 1e12 : NE - 1 + Number(k));   /* smaxCap: a probe (probeSeed) */
 }
 
 /* ρ(A₀) ≥ c ?  for the leading m×m block A₀ of A.  (Rows ≥ m are zero whenever m < NE, so then
@@ -917,7 +919,7 @@ function tick() {
   stats.nodes++;
   if ((stats.nodes & 2047) === 0) {
     var t = Date.now();
-    if (deadline && t > deadline) stopNow = true;
+    if ((deadline && t > deadline) || (nodeLimit && stats.nodes > nodeLimit)) stopNow = true;
     if (t - lastPost > 400) { lastPost = t; postProgress(); }
   }
 }
@@ -1083,7 +1085,7 @@ function stallingsFull(words, r) {
 /* ---- enumeration (port of matenum3) */
 function rows(i) {
   tick();
-  if (stopNow) return;                             /* a timed run that ran out of time (see runParallel) */
+  if (stopNow) return;                             /* a timed run or a probe that ran out (see nextPass, probeSeed) */
   if (i === collectAt) { collected.push(Array.from(succm.subarray(0, i))); return; }   /* a unit: see runParallel */
   if (i === NE) {
     /* the σ still undecided here fix Z; the others make σZ larger.  Orbit–stabilizer gives |G·Z|. */
@@ -1560,7 +1562,7 @@ function run(msg) {
   }
   if (g.src.length > 16 || g.nv > 16) { post({ type: 'error', message: 'At most 16 edges and 16 vertices are supported by the search.' }); return; }
   setupGraph(g, true);
-  initStats();
+  initStats(); prevPassNodes = 0;
   var caps = capList(), P = Math.min(16, msg.threads | 0);   /* helper workers: one per core */
   if (P >= 2 && NE >= 6 && msg.src && typeof Worker === 'function' && typeof Blob === 'function') runParallel(g, caps, P, msg.src);
   else runPasses(caps, 0);
@@ -1575,15 +1577,44 @@ function beginPass(c) {          /* the pass for stretch < CAP = c[0]/c[1] */
   setThreshold(c[0], c[1]); curSum = 0;
   best = null; bestVer = 0; bestMaps = 0; bestMats = 0; bestExample = null;
 }
+/* A probe before a pass (if the previous one was not tiny): the same search restricted to entry sum ≤ s,
+   for s = NE + 1, NE + 2, … up to SMAX − 2, until it finds a valid map or runs out of its budget of
+   nodes: b2 in all for s ≤ NE + 2, b3 in all for larger s.  Every valid map it finds is a genuine one of
+   stretch β < CAP, so the pass may start from β: it then prunes at a threshold > β ≥ λ* and counts every
+   map of stretch λ*, as when it finds β itself.  Nothing else of the probe is kept (its nodes are counted
+   as work).  Maps of small stretch have few entries (Ham–Song), so the probe often finds λ*, and the pass
+   then searches far less above λ*. */
+function probeSeed(c, b2, b3) {  /* ends with beginPass(c) done; returns null or a valid map's stretch and matrix */
+  var found = null;
+  beginPass(c);
+  if (prevPassNodes < 5000) return null;
+  var top = SMAX - 2, n0 = stats.nodes;
+  try {
+    for (var s = NE + 1; s <= top && !found && !stopNow; s++) {
+      var lim = s <= NE + 2 ? b2 : b3;
+      if (stats.nodes - n0 >= lim) break;
+      nodeLimit = n0 + lim; smaxCap = s; beginPass(c);
+      rows(0);
+      if (best) found = { alg: best, M: bestExample.matrix };
+    }
+  } finally { nodeLimit = 0; stopNow = false; smaxCap = Infinity; }
+  beginPass(c);
+  return found;
+}
+function startFrom(seed) {       /* the pass starts from a valid map found by probeSeed */
+  if (seed) { best = seed.alg; setThresholdFromBest(); }
+}
 function runPasses(caps, ci) {   /* the sequential search, from pass ci on */
   for (; ci < caps.length; ci++) {
-    beginPass(caps[ci]);
     var before = { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid };
-    post({ type: 'pass', cap: curCapLabel });
+    post({ type: 'pass', cap: fmtCap(caps[ci]) });
+    var seed = probeSeed(caps[ci], prevPassNodes / 2 + 30000, prevPassNodes / 8);
+    startFrom(seed);
     rows(0);
     var passInfo = { cap: curCapLabel, nodes: stats.nodes - before.nodes, leaves: stats.leaves - before.leaves,
                      tt: stats.tt - before.tt, valid: stats.valid - before.valid };
     if (best) { finish(passInfo); return; }
+    prevPassNodes = passInfo.nodes;
     post({ type: 'passdone', info: passInfo });
   }
   post({ type: 'error', message: 'Gave up after the largest cap.' });
@@ -1591,7 +1622,7 @@ function runPasses(caps, ci) {   /* the sequential search, from pass ci on */
 
 /* ---------------------------------------------------------------- parallel search
    The pass for a cap is split into units: the nodes at depth collectAt that rows() reaches, in DFS
-   order (a shallow run at threshold CAP lists them).  Helper workers, built from this same text,
+   order (a shallow run of rows() lists them).  Helper workers, built from this same text,
    search runs of consecutive units ("chunks").  A chunk is one run of rows() that, at depth
    i < unitLen, follows only the rows leading to its units (they come in the order rows() tries
    them) and applies every test exactly as the sequential search does, and below depth unitLen
@@ -1708,9 +1739,13 @@ function runParallel(g, caps, P, srcText) {
   }
   function nextPass() {
     if (++ci >= caps.length) { stopHelpers(); post({ type: 'error', message: 'Gave up after the largest cap.' }); return; }
-    beginPass(caps[ci]); curDone = false;
+    curDone = false;
     base = totals(true);
-    post({ type: 'pass', cap: curCapLabel });
+    post({ type: 'pass', cap: fmtCap(caps[ci]) });
+    /* in parallel the helpers wait for the probe, but the pass is large: other budgets */
+    var seed = timed ? probeSeed(caps[ci], prevPassNodes / 2 + 30000, prevPassNodes / 8)
+                     : probeSeed(caps[ci], prevPassNodes / (2 * P) + 30000, prevPassNodes / (2 * P));
+    startFrom(seed);
     if (timed) {
       /* Try the pass on this thread for twice the time of the previous pass (between 120 and 300 ms):
          small passes finish faster here than split up.  Past the deadline every node returns at once
@@ -1724,7 +1759,7 @@ function runParallel(g, caps, P, srcText) {
       finally { deadline = 0; var held = postBuf; postBuf = null; lastMs = Date.now() - tStart; }
       if (stopNow) {
         stopNow = false; timed = false;
-        stats = snap; beginPass(caps[ci]);
+        stats = snap; beginPass(caps[ci]); startFrom(seed);
       }
     }
     if (timed) {
@@ -1734,6 +1769,7 @@ function runParallel(g, caps, P, srcText) {
                     tt: t1.tt - base.tt, valid: t1.valid - base.valid };
       curDone = true;
       if (best) { stopHelpers(); stats = t1; finish(info1); return; }
+      prevPassNodes = info1.nodes;
       post({ type: 'passdone', info: info1 });
       setTimeout(function () { if (!failed) nextPass(); }, 0);   /* lets the helpers' messages in */
       return;
@@ -1745,7 +1781,7 @@ function runParallel(g, caps, P, srcText) {
       if (collected.length >= 128 * P || d >= NE - 3) break;
     }
     units = collected; collected = null; nextU = 0; requeue = []; busy = 0; doneU = 0; doneMs = 0;
-    gBest = null; gBestM = null; acc = { best: null, maps: 0, mats: 0, ex: null, id: -1 };
+    gBest = seed ? seed.alg : null; gBestM = seed ? seed.M : null; acc = { best: null, maps: 0, mats: 0, ex: null, id: -1 };
     for (var h = 0; h < slots.length; h++) dispatch(h);
     if (!busy && !units.length) endPass();
   }
@@ -1761,6 +1797,7 @@ function runParallel(g, caps, P, srcText) {
       finish(passInfo);
       return;
     }
+    prevPassNodes = passInfo.nodes;
     post({ type: 'passdone', info: passInfo });
     nextPass();
   }
@@ -1801,6 +1838,10 @@ function runParallel(g, caps, P, srcText) {
 }
 function polyStr(c) { return c.map(function (x) { return x.toString(); }); }
 function finish(passInfo) {
+  /* λ* from the example itself: a map found by a probe has the same stretch but maybe another
+     characteristic polynomial */
+  if (!bestExample) throw new Error('internal error: no example map');
+  best = perronOf(bestExample.matrix);
   var cp = best.charpoly;
   var g = minimalFactor(best);
   var irr = certifyIrreducible(g);

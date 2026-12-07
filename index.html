@@ -490,7 +490,7 @@ var schurWs, schurBVer = new Int32Array(33).fill(-1), schurBOk = new Uint8Array(
 var anReach, anRB, anTo, anOut, anOk, anCov, anSrc = new Int32Array(32), anSrcN = 0, anRI = 0, anTR = 0;   /* anPrepare */
 var domAt, incRows, wlQ = new Int32Array(32), inWl = new Uint8Array(32);                              /* propagateInc */
 var decStamp, decVal, nodeCounter = 0;   /* per-depth caches of prune decisions for row patterns */
-var lastSrc = new Int32Array(32);
+var lastSrc = new Int32Array(32), nodeSrc = new Int32Array(32), nodeSrcN = 0, twoX1 = new Float64Array(32), twoX2 = new Float64Array(32);
 var popc, cycMask;               /* popcount of each support; F₂ cycle basis as edge bitmasks */
 var cwReach = new Int32Array(32), cwX = new Float64Array(32), cwY = new Float64Array(32), cwI = new Float64Array(32), cwIdx = new Int32Array(32);
 var symN = 0, symG = 1, symW = 1, symInv, symLo, symHi, symAct, symPtr, symCnt;   /* symmetry (buildSymmetry) */
@@ -505,7 +505,7 @@ function endOf(d) { return (d & 1) ? src[d >> 1] : tgt[d >> 1]; }
    < n − 1 + cⁿ, i.e. at most SMAX = n − 1 + ⌊(aⁿ − 1)/bⁿ⌋. */
 function setThreshold(a, b) {
   cq.a = a; cq.b = b; cq.f = Number(a) / Number(b); cqVer++;
-  cq.small = a < 2147483648n && b < 2147483648n; cq.aF = Number(a); cq.bF = Number(b);
+  cq.small = a < 2147483648n && b < 2147483648n; cq.aF = Number(a); cq.bF = Number(b); cq.bPow2 = (b & (b - 1n)) === 0n;
   var n = BigInt(NE), k = (a ** n - 1n) / (b ** n);
   SMAX = k > 1000000000n ? 1e12 : NE - 1 + Number(k);
 }
@@ -814,6 +814,83 @@ function lastRowDead(i, S, z) {
   x[i] = u;
   return schurCertAll(NE - 1, x, anSrc, anSrcN);   /* source components of rows 0..NE−2, from anCandidate */
 }
+/* Depth i = NE−2 (rows 0..i−1 fixed, i > 0): for which rows S at i is ρ ≥ c for every completion?
+   Let C_1..C_m be the source components of the digraph D₀ on rows < i (nodeSrc, from the parent's
+   anCandidate) and `to` the rows of D₀ reaching row i.  For a row S at i let J = {j : S misses C_j}.
+   Each C_j with j ∈ J stays a source component when row i is added (only row i could enter it); if
+   J = ∅, row i reaches every row of D₀ (each is reached from some C_j), so its component
+   C* = {i} ∪ to is a source.  An irreducible completion's last row meets every source component.
+   Let v, z be the columns NE−1, i of W (the solutions for c′), and X1 ≈ (v, 0, 1), X2 ≈ (z, 1, 0)
+   integer vectors over the columns (< i, i, NE−1).  In exact arithmetic (PX)_r = c′X_r on the fixed
+   rows r < i; b(PX)_r ≥ a·X_r is checked exactly (for X2 only when it is used), so it holds for
+   x = 2^e·X1 + p·X2 (integers e, p ≥ 0; x_{NE−1} = 2^e·X1_{NE−1} > 0).  Then (Px)_i ≥ 2^e·α_J + p·β_J
+   with α_J = Σ_{j∉J} min_{C_j} X1 and β_J = Σ_{j∉J} min_{C_j} X2 (S meets those disjoint C_j), and
+   (Px)_{NE−1} ≥ Γ_J, the sum of the minima of x over the C_j with j ∈ J, or the minimum over C* when
+   J = ∅.  If some (e, p) gives b(2^e·α_J + p·β_J) ≥ a·p·X2_i and b·Γ_J ≥ a·2^e·X1_{NE−1} (exact
+   integer tests), x is a Collatz–Wielandt vector for every irreducible completion whose row i has
+   this J, so all of them have ρ ≥ c: bit J of the result is set.  (p = 0, x = X1, needs nothing of
+   row i.)  rows skips each S whose J is set, and the whole node when every J is. */
+function twoRowDead(i, y) {      /* returns the mask of the J (bit J) proved dead */
+  var W = schurWs[i], L = NE - 1, m = nodeSrcN, to = anTo[i], nJ = 1 << m, J, j, k, t, low, dead = 0;
+  if (m > 5 || !cq.small) return 0;
+  var X1 = twoX1, X2 = twoX2, mx1 = 1, mx2 = 1, BIG = 9007199254740992, aF = cq.aF, bF = cq.bF;
+  for (k = 0; k < i; k++) { if (W[k * NE + L] > mx1) mx1 = W[k * NE + L]; if (y[k] > mx2) mx2 = y[k]; }
+  var sc1 = 1048576 / mx1, sc2 = 1048576 / mx2;
+  for (k = 0; k < i; k++) {
+    var vk = W[k * NE + L], zk = y[k];
+    X1[k] = vk * 64 >= mx1 ? Math.ceil(vk * sc1) : 0;
+    X2[k] = zk * 64 >= mx2 ? Math.ceil(zk * sc2) : 0;
+  }
+  var s1 = Math.ceil(sc1), s2 = Math.ceil(sc2), full = (1 << NE) - 1, x2ok = 0;   /* x2ok: 0 unchecked, 1 ok, 2 failed */
+  X1[i] = 0; X1[L] = s1; X2[i] = s2; X2[L] = 0;
+  if (!certRows(i, X1, full)) return 0;
+  /* All quantities below are integers; a product computed below 2^53 is exact, and multiplying by
+     2^e (or by b when b is a power of two) is exact. */
+  var aS1 = aF * s1, aS2 = aF * s2;
+  if (aS1 >= BIG || aS2 >= BIG) return 0;
+  for (J = 0; J < nJ; J++) {
+    var a1 = 0, b1 = 0;
+    for (j = 0; j < m; j++) if (!((J >> j) & 1)) {
+      var m1 = Infinity, m2 = Infinity;
+      for (t = nodeSrc[j]; t; t ^= low) { low = t & -t; k = 31 - Math.clz32(low); if (X1[k] < m1) m1 = X1[k]; if (X2[k] < m2) m2 = X2[k]; }
+      a1 += m1; b1 += m2;
+    }
+    var bAl = bF * a1, bBe = bF * b1;
+    if (bAl >= BIG || bBe >= BIG) continue;
+    var E = aS2 - bBe, Uq = E > 0 ? bAl / E : Infinity, e = 0, pw = 1, p;   /* row i: u ≤ b·α/(a·s2 − b·β) */
+    if (Uq >= 127) p = 127;
+    else {
+      while (e < 26 && Uq * pw * 2 < 127) { e++; pw *= 2; }
+      p = Math.floor(Uq * pw * (1 - 1e-9));
+      if (p < 1) { p = 0; e = 0; pw = 1; }           /* u = 0: x = X1 (x_i = 0 needs nothing of row i) */
+    }
+    if (p > 0) {                                  /* x uses X2: check it once */
+      if (!x2ok) x2ok = certRows(i, X2, full) ? 1 : 2;
+      if (x2ok === 2) { p = 0; e = 0; pw = 1; }
+    }
+    if (E > 0) { var pE = p * E; if (pE >= BIG || bAl * pw < pE) continue; }   /* 2^e·b·α ≥ p·(a·s2 − b·β) */
+    var A = 0, B = 0;                             /* Γ_J = 2^e·A + p·B over exactly chosen minimizers */
+    for (j = 0; j < m; j++) if ((J >> j) & 1) {
+      var bv = Infinity, ba = 0, bb = 0;
+      for (t = nodeSrc[j]; t; t ^= low) { low = t & -t; k = 31 - Math.clz32(low); var val = X1[k] * pw + p * X2[k]; if (val < bv) { bv = val; ba = X1[k]; bb = X2[k]; } }
+      A += ba; B += bb;
+    }
+    if (!J) {
+      var bv2 = p * s2, ba2 = 0, bb2 = s2;
+      for (t = to; t; t ^= low) { low = t & -t; k = 31 - Math.clz32(low); var val2 = X1[k] * pw + p * X2[k]; if (val2 < bv2) { bv2 = val2; ba2 = X1[k]; bb2 = X2[k]; } }
+      A += ba2; B += bb2;
+    }
+    var bA = bF * A; if (bA >= BIG) continue;
+    var D = aS1 - bA;                             /* b(2^e·A + p·B) ≥ a·s1·2^e  ⟺  b·p·B ≥ 2^e·(a·s1 − b·A) */
+    if (D > 0) {
+      var lhs = bF * (p * B), rhs = D * pw;
+      if (lhs >= BIG && rhs >= BIG && !cq.bPow2) continue;
+      if (lhs < rhs) continue;
+    }
+    dead |= 1 << J;
+  }
+  return dead;
+}
 /* F₂ test: a homotopy equivalence induces an isomorphism on H₁(Γ; F₂) = Z₁(Γ; F₂), and on 1-chains
    f_# = M mod 2 (M ≡ the signed crossing matrix mod 2).  So the images of a cycle basis must be
    linearly independent over F₂. */
@@ -1014,9 +1091,10 @@ function rows(i) {
   }
   var full = (1 << NE) - 1, rest = NE - i - 1, notLast = i + 1 < NE;
   var mask = (1 << (i + 1)) - 1, ds = decStamp[i], dv = decVal[i], Ai = A[i];
-  var nodeId = 0, ver = -1, haveY = false, prunedT = [], y = schurYs[i], cx = schurXs[i], cst = 0;
+  var nodeId = 0, ver = -1, haveY = false, prunedT = [], y = schurYs[i], cx = schurXs[i], cst = 0, twoMask = 0;
   var srcC = null, nSrc = 0, okHi = 0, cov = 0;
   if (notLast) {
+    if (i === NE - 2) { nodeSrcN = anSrcN; for (var s1 = 0; s1 < anSrcN; s1++) nodeSrc[s1] = anSrc[s1]; }   /* see twoRowDead */
     anPrepare(i);
     okHi = anOk[i] | ~mask;                        /* row i needs an entry here (see anCandidate) */
     cov = anCov[i];
@@ -1044,6 +1122,13 @@ function rows(i) {
       haveY = i === 0 || (schurBVer[i] === cqVer ? schurBOk[i] === 1 : schurSetup(i));
       if (!haveY && confirmRhoGe(i)) break;        /* the fixed rows alone already reach ρ ≥ c */
       if (srcC && haveY && schurCertAll(i, y, srcC, nSrc)) { stats.exactChecks++; stats.nodeCerts++; break; }
+      twoMask = i === NE - 2 && i > 0 && haveY ? twoRowDead(i, y) : 0;
+      if (twoMask && twoMask === (nodeSrcN === 5 ? -1 : (1 << (1 << nodeSrcN)) - 1)) { stats.exactChecks++; stats.nodeCerts++; break; }
+    }
+    if (twoMask) {                                 /* this S misses exactly the C_j with j ∈ J (see twoRowDead) */
+      var Jc = 0;
+      for (var jj = 0; jj < nodeSrcN; jj++) if (!(S & nodeSrc[jj])) Jc |= 1 << jj;
+      if ((twoMask >>> Jc) & 1) continue;
     }
     var T = S & mask, dec = ds[T] === nodeId ? dv[T] : 0;
     if (dec === 2) continue;                       /* cached: ρ ≥ c (exactly confirmed) */

@@ -1007,8 +1007,9 @@ function threeRowDead(i) {
     var mxv = Math.max(t3x[0], t3x[1], t3x[2]);
     for (k = 0; k < i; k++) if (t3wx[k] > mxv) mxv = t3wx[k];
     var sc = SCALE / mxv;
-    for (k = 0; k < i; k++) t3X[k] = Math.ceil(t3wx[k] * sc);
-    for (u = 0; u < 3; u++) t3X[i + u] = Math.ceil(t3x[u] * sc);
+    for (k = 0; k < i; k++) t3X[k] = t3wx[k] > 0 ? Math.ceil(t3wx[k] * sc) : 0;   /* x ≥ 0 even if rounding made an entry < 0 */
+    for (u = 0; u < 3; u++) t3X[i + u] = t3x[u] > 0 ? Math.ceil(t3x[u] * sc) : 0;
+    if (t3X[i] + t3X[i + 1] + t3X[i + 2] === 0) return false;
     for (var again = true; again; ) {              /* the fixed rows, exactly */
       again = false;
       for (var r = 0; r < i; r++) {
@@ -1809,6 +1810,25 @@ function probeSeed(c, b2, b3) {  /* ends with beginPass(c) done; returns null or
   beginPass(c);
   return found;
 }
+/* The probe for pass ci; if it finds nothing, also the probe for the next cap.  When that one finds a
+   valid map of stretch β < CAP′ (the next cap), pass ci is not run: the pass for CAP′ starting from β
+   prunes at a threshold > β ≥ λ*, so it searches every map of stretch < CAP (≤ β) as pass ci would, and
+   it finds λ* and counts every map attaining it, as it does when it runs after pass ci.  Pass ci would
+   prove only that no map has stretch < CAP, and the pass for CAP′ then searches all of that again (its
+   threshold is > β ≥ CAP), so skipping it saves a whole pass.  Returns the seed and the pass to run. */
+function seedPass(caps, ci, b2, b3) {
+  var seed = probeSeed(caps[ci], b2, b3);
+  if (seed || ci + 1 >= caps.length || prevPassNodes < 2000) return { seed: seed, ci: ci };
+  var held = postBuf, s2, msgs;                    /* its messages wait until it is known whether it is used */
+  postBuf = [];
+  try { s2 = probeSeed(caps[ci + 1], b2, b3); } finally { msgs = postBuf; postBuf = held; }
+  if (!s2) { beginPass(caps[ci]); return { seed: null, ci: ci }; }
+  post({ type: 'note', message: 'λ < ' + fmtCap(caps[ci]) + ': not run on its own: a probe found a valid map with λ ≈ ' +
+         algFloat(s2.alg).toFixed(9) + ' < ' + fmtCap(caps[ci + 1]) + ', so the λ < ' + fmtCap(caps[ci + 1]) + ' pass covers it' });
+  post({ type: 'pass', cap: fmtCap(caps[ci + 1]) });
+  for (var q = 0; q < msgs.length; q++) post(msgs[q]);
+  return { seed: s2, ci: ci + 1 };
+}
 function startFrom(seed) {       /* the pass starts from a valid map found by probeSeed */
   if (seed) { best = seed.alg; setThresholdFromBest(); }
 }
@@ -1816,7 +1836,8 @@ function runPasses(caps, ci) {   /* the sequential search, from pass ci on */
   for (; ci < caps.length; ci++) {
     var before = { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid };
     post({ type: 'pass', cap: fmtCap(caps[ci]) });
-    var seed = probeSeed(caps[ci], prevPassNodes / 2 + 30000, prevPassNodes / 8);
+    var sp = seedPass(caps, ci, prevPassNodes / 2 + 30000, prevPassNodes / 8), seed = sp.seed;
+    ci = sp.ci;
     startFrom(seed);
     rows(0);
     var passInfo = { cap: curCapLabel, nodes: stats.nodes - before.nodes, leaves: stats.leaves - before.leaves,
@@ -1951,8 +1972,9 @@ function runParallel(g, caps, P, srcText) {
     base = totals(true);
     post({ type: 'pass', cap: fmtCap(caps[ci]) });
     /* in parallel the helpers wait for the probe, but the pass is large: other budgets */
-    var seed = timed ? probeSeed(caps[ci], prevPassNodes / 2 + 30000, prevPassNodes / 8)
-                     : probeSeed(caps[ci], prevPassNodes / (2 * P) + 30000, prevPassNodes / (2 * P));
+    var sp = timed ? seedPass(caps, ci, prevPassNodes / 2 + 30000, prevPassNodes / 8)
+                   : seedPass(caps, ci, prevPassNodes / (2 * P) + 30000, prevPassNodes / (2 * P)), seed = sp.seed;
+    ci = sp.ci;
     startFrom(seed);
     if (timed) {
       /* Try the pass on this thread for twice the time of the previous pass (between 120 and 300 ms):

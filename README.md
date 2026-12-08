@@ -2,6 +2,12 @@
 
 **Live page: https://jtsonis.github.io/GraphAutomorphisms3/**
 
+## Jtsonis's Note
+
+I hope that you enjoy or can make use of this tool. This is a niche problem in geometric group theory, an already niche field of math, but I have found it to be very intellectually stimulating. Its speed and precision is just remarkable, miles ahead from the prototypes I was working on the summer of 2026, and this is only the beginning. - jtsonis
+
+## Claude's Summary
+
 `index.html` is a single self-contained web page. You enter a finite connected graph Γ, and it computes
 the **minimal stretch factor λ\*** of Γ: the least Perron root of the transition matrix of an
 irreducible, expanding train-track map f : Γ → Γ that is a homotopy equivalence. It reports λ\*

@@ -481,7 +481,8 @@ function certifyIrreducible(g) {
 /* ------------------------------------------------------------------ graph search state */
 var NV, NE, src, tgt, ALLV, R;
 var A, Af;                       /* A: current matrix (array of Int32Array rows) */
-var pm, supl, Pc;                /* pair masks: pm[S*NV+u] = {w : S connected, contains u and w} */
+var pm, supl, Pc;                /* pair masks: pm[S*NV+u] = {w : S connected, contains u and w, and every vertex of
+                                    S-degree 1 is u or w} (see buildPairMasks) */
 var succm, posI, posJ, npos;
 var phidom, phi, domScratch, ppScratch;
 var lettersFrom;                 /* lettersFrom[v] = letters d starting at v (d = 2e forward, 2e+1 backward) */
@@ -489,7 +490,7 @@ var rp, choice, cnt, curPath;
 var treeEdge, genOf, rootPath;
 var cq = { a: 0n, b: 1n, f: 0, aF: 0, bF: 1, small: true }; /* prune threshold c = a/b (exact), float values */
 var SMAX = 0, curSum = 0;        /* Ham–Song bound on the entry sum, and the entry sum of the current matrix */
-var tj = null, tjOk = false, oddM = null, exR = [], ancV = 0;   /* parity excess (see rowExcess) */
+var tj = null, tjOk = false, oddM = null, exR = [], ancV = 0, exSum = new Int32Array(33), exLo = null, exHi = null, pL = 0;   /* parity excess (see rowExcess) */
 var cqVer = 0;                   /* incremented whenever the threshold changes */
 var schurYs, schurXs, schurB = new Float64Array(1024);   /* schurYs[i]: the vector y at depth i; schurXs[i]: see schurCert */
 var schurWs, schurBVer = new Int32Array(33).fill(-1), schurBOk = new Uint8Array(33), childY = new Float64Array(32);   /* schurSetup, schurBorder, lastRowDead */
@@ -1346,6 +1347,17 @@ function rows(i) {
       for (var sc = 0; sc < nSrc; sc++) if (!(srcC[sc] & S)) { hits = false; break; }
       if (!hits) continue;
     }
+    /* parity excess of row i with the parent's domains, before the costlier tests below (see
+       rowExcess; exSum[i] is the parent's total for rows < i, exLo/exHi the range over all pairs) */
+    if (tjOk && i > 0 && (pL = curSum + popc[S] + exSum[i] + (notLast ? Math.max(rest, popc[full & ~(cov | S)]) : 0)) + exHi[S] > SMAX) {
+      if (pL + exLo[S] > SMAX) continue;
+      var pA = domAt[i][src[i]], pB = domAt[i][tgt[i]], pb = S << NV, po = oddM[S], pmn = 255;
+      for (var pu = 0; pu < NV; pu++) if ((pA >> pu) & 1) {
+        var pW = pm[S * NV + pu] & pB;
+        for (var pw = 0; pw < NV; pw++) if ((pW >> pw) & 1) { var pt = tj[pb + (po ^ (1 << pu) ^ (1 << pw))]; if (pt < pmn) pmn = pt; }
+      }
+      if (pL + pmn > SMAX) continue;
+    }
     if (ver !== cqVer) {                           /* (re)compute the Schur data for the current threshold */
       ver = cqVer; nodeId = ++nodeCounter; prunedT = []; cst = 0;
       haveY = i === 0 || (schurBVer[i] === cqVer ? schurBOk[i] === 1 : schurSetup(i));
@@ -1445,6 +1457,7 @@ function rowExcess(i, S) {
     }
     eC[r] = mn; tot += mn;
   }
+  exSum[i + 1] = tot;
   return tot;
 }
 function weights(k) {
@@ -1566,6 +1579,10 @@ function setupGraph(g, searchTables) {
   cycMask = [];
   for (var e4 = 0; e4 < NE; e4++) if (!treeEdge[e4]) cycMask.push((1 << e4) ^ pathMask[src[e4]] ^ pathMask[tgt[e4]]);
 }
+/* pm[S*NV+u]: the w such that a reduced edge path from u to w can cross exactly the edges of S.
+   Necessary: S is connected and contains u and w; and every vertex x of S-degree 1 (one edge end
+   of S at x; a loop counts twice) is u or w, since a reduced path that passes through x enters and
+   leaves it along its one edge e, i.e. crosses e and then ē. */
 function buildPairMasks() {
   pm = new Int32Array((1 << NE) * NV); supl = [];
   for (var S = 1; S < (1 << NE); S++) {
@@ -1582,6 +1599,16 @@ function buildPairMasks() {
       var ok = true;
       for (var e2 = 0; e2 < NE; e2++) if (((S >> e2) & 1) && !((vs >> src[e2]) & 1)) ok = false;
       if (!ok) continue;
+      var pend = 0;                                /* vertices of S-degree 1: a reduced path cannot pass through one */
+      for (var v1 = 0; v1 < NV; v1++) {
+        var dg = 0;
+        for (var e3 = 0; e3 < NE; e3++) if ((S >> e3) & 1) dg += (src[e3] === v1 ? 1 : 0) + (tgt[e3] === v1 ? 1 : 0);
+        if (dg === 1) pend |= 1 << v1;
+      }
+      pend &= ~(1 << u);
+      if (pend & (pend - 1)) continue;             /* two degree-1 vertices other than u */
+      if (pend) vs &= pend;
+      if (!vs) continue;
       pm[S * NV + u] = vs; any |= vs;
     }
     if (any) supl.push(S);
@@ -1599,6 +1626,16 @@ function buildPairMasks() {
     for (var S4 = 1; S4 < (1 << NE); S4++) { var e4 = 31 - Math.clz32(S4); oddM[S4] = oddM[S4 & ~(1 << e4)] ^ (1 << src[e4]) ^ (1 << tgt[e4]); }
   }
   exR = []; for (var d6 = 0; d6 <= NE; d6++) exR.push(new Int32Array(NE));
+  if (tjOk) {                                      /* least and greatest parity excess of S over all endpoint pairs */
+    exLo = new Uint8Array(1 << NE); exHi = new Uint8Array(1 << NE);
+    for (var S7 = 1; S7 < (1 << NE); S7++) {
+      var lo7 = 255, hi7 = 0;
+      for (var u7 = 0; u7 < NV; u7++) for (var w7 = 0; w7 < NV; w7++) if ((pm[S7 * NV + u7] >> w7) & 1) {
+        var t7 = tj[(S7 << NV) + (oddM[S7] ^ (1 << u7) ^ (1 << w7))]; if (t7 < lo7) lo7 = t7; if (t7 > hi7) hi7 = t7;
+      }
+      exLo[S7] = lo7; exHi[S7] = hi7;
+    }
+  }
   popc = new Int8Array(1 << NE);
   for (var S2 = 1; S2 < (1 << NE); S2++) popc[S2] = popc[S2 >> 1] + (S2 & 1);
   supl.sort(function (x, y) { return popc[x] - popc[y] || x - y; });

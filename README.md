@@ -1,9 +1,618 @@
-Check out https://jtsonis.github.io/GraphAutomorphisms3/
+# GraphAutomorphisms3
 
-Algorithmic Techniques and Optimizations:
+**Live page: https://jtsonis.github.io/GraphAutomorphisms3/**
 
-◆ Blank
+`index.html` is a single self-contained web page. You enter a finite connected graph Γ, and it computes
+the **minimal stretch factor λ\*** of Γ: the least Perron root of the transition matrix of an
+irreducible, expanding train-track map f : Γ → Γ that is a homotopy equivalence. It reports λ\*
+exactly, counts the maps and transition matrices that attain it, and shows one such map. The `.lean`
+files are a Lean 4 / Mathlib development. They prove the matrix facts the search relies on, and they
+prove λ\* outright for three families of graphs.
 
-◆ Blank
+This README describes every part of `index.html`: the user interface, the cases settled without a
+search, the exhaustive search and every pruning rule in it, the exact arithmetic, the parallel
+scheduler, and the connection to the Lean files.
 
-◆ Blank
+---
+
+## Algorithmic Techniques and Optimizations
+
+◆ **Exhaustive passes over caps, with exact arithmetic**: λ < 1, 1.05, 1.1, …; each pass is
+complete below its cap, and every pruning decision is confirmed exactly (§5, §11).
+
+◆ **Entry-sum bound (Ham–Song, `HamSongLemma.lean`)**: |M| − (n − 1) ≤ ρ(M)ⁿ caps the total
+length of the edge images (§7.1).
+
+◆ **Parity excess**: a row whose support has the wrong odd-degree vertices needs some entries ≥ 2
+(a T-join), and that excess counts against the entry-sum bound (§7.2).
+
+◆ **Reduced-path supports**: a reduced path cannot pass through a vertex of degree 1 in its
+support, so every such vertex is an endpoint (§7.3).
+
+◆ **Vertex-map constraint propagation**: arc consistency on the possible images of each vertex
+(§7.4).
+
+◆ **Irreducibility look-ahead**: fixed rows must reach unassigned rows; uncovered columns and source
+components force further entries (§7.5).
+
+◆ **Spectral pruning**: a partial matrix is entrywise ≤ every completion, so ρ(partial) ≥ c cuts the
+subtree. This is decided by Collatz–Wielandt certificates and exact Bareiss elimination, with a
+Schur-complement fast path and caching (§7.6–7.7).
+
+◆ **Whole-node certificates**: one Collatz–Wielandt vector kills every completion of the last one,
+two or three rows (§7.8).
+
+◆ **Symmetry reduction**: one support pattern per orbit of Aut(Γ), with exact orbit weights
+(§7.9).
+
+◆ **Leaf tests**: mod-2 homology, exact path realisation, the train-track turn closure, and Stallings
+folding for homotopy equivalence (§7.10, §9).
+
+◆ **Proved cases**: roses, onions and K₄ are answered from the Lean theorems, re-verified on the
+user's graph (§4).
+
+◆ **Probes and skipped passes**: a cheap search over small entry sums seeds each pass with a good
+upper bound, and makes redundant passes unnecessary (§12).
+
+◆ **Parallel search**: units and chunks across all cores, with the same result as the sequential
+search (§13).
+
+---
+
+## Contents
+
+1. [What the page computes](#1-what-the-page-computes)
+2. [Using the page](#2-using-the-page)
+3. [Conventions](#3-conventions)
+4. [Cases settled without a search](#4-cases-settled-without-a-search)
+5. [The exhaustive search: overall strategy](#5-the-exhaustive-search-overall-strategy)
+6. [Stage 1: enumerating 0/1 row supports](#6-stage-1-enumerating-01-row-supports-rows)
+7. [Pruning rules](#7-pruning-rules)
+8. [Stage 2: entries (multiplicities)](#8-stage-2-entries-multiplicities-weights)
+9. [Stage 3: leaves (vertex maps, paths, train track, homotopy equivalence)](#9-stage-3-leaves)
+10. [Counting maps, and the threshold](#10-counting-maps-and-the-threshold)
+11. [Exact arithmetic](#11-exact-arithmetic)
+12. [Probes and skipped passes](#12-probes-and-skipped-passes)
+13. [Parallel search](#13-parallel-search)
+14. [Output and messages](#14-output-and-messages)
+15. [The Lean files](#15-the-lean-files)
+16. [Code map of `index.html`](#16-code-map-of-indexhtml)
+
+---
+
+## 1. What the page computes
+
+A **valid map** is a graph map f : Γ → Γ: vertices go to vertices (the vertex map φ), and each edge
+goes to a reduced edge path from φ(start) to φ(end). It must also be
+
+* (a) a homotopy equivalence, so the induced map on π₁(Γ) ≅ F_r is an automorphism,
+* (b) irreducible (the transition matrix M is irreducible) and expanding (ρ(M) > 1), and
+* (c) a train-track map (every iterate f^k(e) is reduced).
+
+Its stretch factor is ρ(M), where `M[i][j]` is the number of times f(e_i) crosses e_j in either
+direction. The page finds
+
+* **λ\*** = min ρ(M) over all valid maps, as an exact algebraic number: a certified decimal
+  expansion, its minimal polynomial (with an irreducibility certificate when one is found), and the
+  characteristic polynomial of an attaining matrix;
+* the **number of valid maps** and the **number of distinct transition matrices** attaining λ\*;
+* **one valid map attaining λ\***: its vertex map, edge images, induced automorphism of F_r and
+  transition matrix.
+
+Every step that decides the answer uses exact integer arithmetic (§11). Floating point is used
+only to *propose* a pruning step; each proposal is then confirmed exactly.
+
+## 2. Using the page
+
+**Graph editor (left panel).**
+* Click empty space to add a vertex. Click one vertex and then another (or the same one again, for
+  a loop) to add an oriented edge. Drag a vertex to move it. Right-click (or shift-click) a vertex
+  or an edge to delete it.
+* The **edge list** text box is the same graph in text form: one `a-b` per edge, with vertices
+  numbered from 0. Edge e_i is the i-th entry, oriented from a to b. Tokens may be separated by
+  spaces, commas or semicolons. Vertex numbers above 63 are rejected.
+* Editing the text updates the drawing. New vertices are placed on a circle, and if two vertices
+  would overlap the whole drawing is laid out again. A vertex dropped on top of another one is put
+  back where it was.
+* **Examples…** loads a preset: the roses R₂ and R₃, the 3- and 4-onion, K₄, the barbell, a cycle
+  and a tree. **Re-layout** places the vertices on a circle. **Clear** empties the graph.
+* The info line shows the number of vertices and edges, connectivity, and the rank r = E − V + 1
+  (π₁ = F_r). It flags vertices of valence < 3 (valence counts edge ends, so a loop counts twice)
+  and warns when there are more than 12 edges.
+
+**Running.** **Compute λ\*** starts a Web Worker, so the page stays responsive. **Stop** terminates
+it. If a pass had already finished, the page then reports what was certified ("no valid map has
+stretch factor < CAP"). The timer shows elapsed time. The status line shows the current pass and live
+counts: nodes, leaf matrices, irreducible train tracks, valid maps, and the best stretch so far. The
+search log lists each pass's outcome. The search uses one helper worker per core
+(`navigator.hardwareConcurrency`). Adding `?threads=N` to the URL overrides this; `?threads=1`
+forces a single thread.
+
+**Limits.** The exhaustive search accepts at most 16 edges and 16 vertices. Proved cases (§4) are
+recognised for up to 30 edges and 30 vertices.
+
+## 3. Conventions
+
+* Edges are numbered e_0 … e_{n−1} in the order of the edge list; n = NE is the number of edges.
+* A **letter** (oriented edge) is the integer `2e` (e forwards) or `2e + 1` (e backwards, written ē).
+  `startOf` and `endOf` give its endpoints.
+* **Transition matrix.** `M[i][j]` is the number of times f(e_i) crosses e_j, in either direction.
+  Row i is the edge image of e_i, so its row sum is the length of f(e_i). This is the row convention
+  of the Lean files. The page *displays* the transpose (column e_i is f(e_i)), which has the same
+  Perron root.
+* **Entry sum** |M| = Σ M[i][j] = total length of all edge images.
+* The **support** of row i is the set S_i = {j : M[i][j] > 0}, stored as a bitmask.
+
+## 4. Cases settled without a search
+
+`run()` checks these in order before any enumeration:
+
+| Case | Detection | Answer |
+|---|---|---|
+| Not connected | graph search | error message |
+| Tree (r = 0) | E − V + 1 = 0 | λ\* = NaN: a reduced path in a finite tree has length ≤ its diameter, so nothing expands |
+| Rank 1 | E − V + 1 = 1 | π₁ ≅ ℤ: every automorphism is ±1, so the stretch factor is 1; there is no expanding map |
+| Rank-2 barbell | 2 vertices, a loop at each, one edge between them | the page states that it carries no irreducible expanding train-track homotopy equivalence (λ\* = NaN). There is no Lean proof of this in the repository. |
+| A vertex of valence 1 | `leafVertex` | λ\* = NaN. The page shows the proof: a reduced path crosses the edge e at that vertex at most twice (only as its first or last edge), so (M^k)_{e′e} ≤ 2 for every k. An irreducible M with Perron eigenvalue λ > 1 and a positive left eigenvector w would give λ^k w_e ≤ 2Σw, which is impossible. |
+| **Proved case** | `theoremCase` | see below |
+
+**Proved cases.** These graphs have a theorem in this repository giving λ\*:
+
+| Graph | λ\* | Lean file |
+|---|---|---|
+| n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `RoseTheorem.lean` |
+| n-onion (2 vertices, n ≥ 3 edges joining them, no loops) | largest root of xⁿ − 2x − 1 | `OnionTheorem.lean` |
+| K₄ (4 vertices, 6 edges, any labelling and orientation) | plastic number, root of x³ − x − 1 | `Tetrahedron.lean` |
+
+For these, `tryTheorem` takes the minimizing map from the Lean file (rose: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₀e₁;
+onion: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₁ē₀e₁; K₄: the map `tetEmap` of `Tetrahedron.lean`). It transports the map to
+the user's labelling and orientations. It then **re-verifies everything exactly on the user's
+graph**: each image is a reduced path with the right endpoints, M is irreducible (search from every
+edge), the map is a train track (`isTT`) and a homotopy equivalence (`stallingsFull`), and its Perron
+root equals the theorem's root (exact comparison, §11) and is > 1. If any check fails, the page logs
+a note and runs the exhaustive search instead. The result shows a "Proof in … on GitHub" box. Maps
+are not counted in this case, and a button **Run the exhaustive search anyway** runs the search.
+
+## 5. The exhaustive search: overall strategy
+
+The search is organised in **passes**. Each pass is complete for one cap.
+
+* **Caps.** `capList()` gives CAP = 1, 1.05, 1.1, …, 2 (steps of 0.05, as exact fractions), then
+  2.25, 2.5, 3, 3.5, 4, 5, 6, 8, and then grows by about ×5/4 (up to 60 caps).
+* **One pass.** The pass for CAP enumerates every candidate transition matrix of a valid map with
+  ρ < CAP (with pruning, §7) and checks every surviving candidate completely (§9).
+  * If it finds no valid map, the log line reads "λ < CAP: no valid map … — certified", and the next
+    cap is tried.
+  * If it finds one, the least stretch found is λ\*, because the previous pass certified that
+    nothing lies below the previous cap. All maps attaining λ\* are counted in this same pass.
+  * If even the largest cap yields nothing, the page reports "Gave up after the largest cap."
+* **Threshold c.** Pruning uses a threshold c = a/b (BigInt fraction). It starts at c = CAP. When a
+  valid map of stretch β is found, c is lowered to a dyadic rational just above β
+  (`setThresholdFromBest`: (hi + 1)/2^K with β ∈ (lo/2^K, hi/2^K], K ≥ 24), and never above CAP.
+  * A subtree is cut only when every completion has ρ ≥ c.
+  * Since c > β ≥ λ\*, no map of stretch λ\* is ever cut.
+* **Search tree.** Each pass searches a tree in three stages:
+  1. **Row supports** (`rows`): the 0/1 support of each row of M, one row per depth, row 0 first.
+     Most pruning happens here.
+  2. **Entries** (`weights`): for a complete support pattern, the entries (multiplicities) on the
+     support, starting at 1 and increasing.
+  3. **Leaves** (`leaf`): for a complete matrix, every vertex map φ and every way to write each
+     row as a reduced path with exactly those counts. Each resulting map is tested for the train-track
+     property and homotopy equivalence.
+
+## 6. Stage 1: enumerating 0/1 row supports (`rows`)
+
+`supl` lists the candidate supports, sorted by size (then by bitmask). A support S is kept only if
+some endpoint pair (u, w) passes the pair-mask test of §7.3: S must be connected, contain u and w,
+and have every vertex of S-degree 1 equal to u or w. At depth i (rows 0 … i−1 fixed), `rows(i)`
+tries each S in `supl` as the support of row i. For each S it applies, in order:
+
+1. the entry-sum bounds (§7.1–7.2); since `supl` is sorted by size, the loop **breaks** at the first
+   S that is too large,
+2. the irreducibility constraints (§7.5),
+3. the parity bound for row i with the parent's vertex domains (§7.2, early form),
+4. once per node, the node-level certificates (§7.8): the whole node may be dead; at depth NE−2,
+   S is also skipped if `twoRowDead` proved its class dead,
+5. a cached ρ-decision for this pattern, if any, then the symmetry test (§7.9),
+6. the ρ-pruning test for the leading (i+1)×(i+1) block (§7.6–7.7), whose result is cached,
+7. the irreducibility look-ahead `anCandidate` combined with the entry-sum bound (§7.5),
+8. at depth NE−2, `lastRowDead` (§7.8),
+9. vertex-map propagation (§7.4) and the full parity bound for rows 0 … i (§7.2),
+
+and then recurses into `rows(i + 1)`. At depth NE, the complete support pattern goes to Stage 2.
+
+## 7. Pruning rules
+
+Each rule below only removes matrices that no valid map with ρ < c can have. So no valid map is
+lost, and counts and examples are exactly those of the unpruned search.
+
+### 7.1 Entry-sum bound (Ham–Song)
+
+**Ham–Song lemma** (`Ham_Song` in `HamSongLemma.lean`, after Lemma 3.1 of Ham & Song, *The
+minimum dilatation of pseudo-Anosov 5-braids*). For every irreducible n×n ℕ-matrix M:
+|M| − (n − 1) ≤ ρ(M)ⁿ.
+
+So a map with ρ < c = a/b has |M| ≤ **SMAX** = n − 1 + ⌊(aⁿ − 1)/bⁿ⌋ (`setThreshold`). The search
+keeps `curSum`, the support sizes of the fixed rows, and cuts as soon as
+
+* curSum + |S| + (number of rows still unassigned) > SMAX, since every row has at least one entry;
+  this is where the loop breaks;
+* curSum + |S| + (number of columns not yet covered) > SMAX, since every column of an irreducible
+  matrix needs an entry and only unassigned rows can supply it;
+* curSum + |S| + `anCandidate`'s bound > SMAX (§7.5).
+
+At the leaves, an entry sum ≤ NE means M is a permutation matrix, so ρ = 1: not expanding
+(`card_succ_le_entrySum` in `TrainTrack.lean`: a valid matrix has entry sum ≥ n + 1).
+
+### 7.2 Parity excess
+
+Row i counts how often the path f(e_i), from u = φ(src e_i) to w = φ(tgt e_i), crosses each edge.
+Take the multigraph with M[i][e] copies of each edge e. In it, exactly the vertices of {u} Δ {w}
+have odd degree (none if u = w). Now let J be the set of edges e in the support S_i with M[i][e]
+even. Then:
+
+* The odd-degree vertices of J are oddM(S_i) Δ {u} Δ {w}, where oddM(S) is the set of odd-degree
+  vertices of S itself.
+* Each e ∈ J has M[i][e] ≥ 2.
+* So **row sum ≥ |S_i| + tj(S_i, oddM(S_i) Δ {u} Δ {w})**. Here tj(S, T) is the least size of an
+  edge set J ⊆ S whose odd-degree vertices are exactly T (a minimum T-join inside S).
+
+**Implementation.**
+* `buildPairMasks` tabulates tj for every S and every vertex set T by dynamic programming over the
+  edges. It does this when NE + NV ≤ 22; otherwise the rule is off.
+* `rowExcess(i, S)` takes, for each fixed row, the least tj over the pairs (u, w) that the vertex
+  domains and pair masks still allow. It sums these over rows 0 … i. A row's value is copied from the
+  parent when its two endpoint domains did not change.
+* The node is cut when curSum + |S| + Σ excess + (lower bound for the unassigned rows) > SMAX.
+* An **early form** checks row i alone, with the parent's domains, before the costlier tests
+  (`exSum`, `exLo`, `exHi`: the range of the excess of S over all pairs).
+
+**Example (3-onion `0-1 0-1 0-1`, pass λ < 1.6).** Here n = 3 and SMAX = 2 + ⌊(8³ − 1)/5³⌋ = 6.
+Take the graph map with φ = id and
+
+    e0 ↦ e0 ē1 e0      e1 ↦ e2      e2 ↦ e2 ē0 e2
+
+Its support pattern {e0,e1}, {e2}, {e0,e2} has size 2 + 1 + 2 = 5 ≤ 6, so the support count alone
+does not cut it. But the support {e0, e1} has both vertices of even degree, while a path from v0 to
+v1 needs both of them odd. So one of e0, e1 is crossed at least twice: excess 1 (tj = 1). The same
+holds for {e0, e2}. Hence every matrix with this support pattern has entry sum ≥ 5 + 2 = 7 > 6, so
+ρ ≥ 1.6 by Ham–Song, and the rule cuts the pattern at the support stage. (Indeed ρ of this map's
+matrix is the largest root of x(x − 2)² − 1, about 2.6.) Before this rule, such patterns were only
+rejected after their entries had been enumerated.
+
+### 7.3 Reduced-path supports (pair masks)
+
+`pm[S·NV + u]` is the set of w such that a reduced edge path from u to w could cross exactly the
+edges of S. The page requires
+
+* S connected and containing u and w, and
+* **every vertex x of S-degree 1 (one edge end of S at x; a loop counts twice) is u or w.**
+
+A reduced path passing through such an x would enter it along its only edge e and leave along e
+again, i.e. cross e and then ē, which is backtracking. The pair masks restrict the vertex map
+(§7.4), the parity bound (§7.2), and the list of supports: a support with no admissible pair is
+never tried. The condition is preserved by graph automorphisms, so the symmetry reduction (§7.9)
+stays exact.
+
+**Example (the graph `0-1 0-2 0-3 1-2 2-3 0-2 3-1 3-1 3-1`).** Take a map with φ = id and
+
+    e3 (v1 → v2) ↦ ē0 e2 ē2 e1      (v1 → v0 → v3 → v0 → v2)
+
+Its row support is {e0, e1, e2}, a star at v0 whose leaves v1, v2, v3 have S-degree 1. The support
+is connected and contains v1 and v2. The parity is also consistent: the counts 1, 1, 2 make v1 and v2
+odd and everything else even. So the older pair masks and the parity rule both accept it. But v3 has
+S-degree 1 and is not an endpoint, and indeed the path backtracks there (e2 ē2). Under the new pair
+masks, no endpoint pair at all admits this support: three degree-1 vertices cannot all be endpoints.
+On this graph the rule took the final pass from about 46 million nodes to about 5 million.
+
+### 7.4 Vertex-map constraint propagation
+
+The vertex map φ is a constraint satisfaction problem. Each vertex v has a domain of possible images
+φ(v), stored as a bitmask (`domAt[i]` at depth i). Each fixed row i requires
+φ(tgt e_i) ∈ `pm[S_i·NV + φ(src e_i)]`; for a loop, φ(src) itself must be allowed.
+`propagateInc` keeps the domains arc-consistent incrementally: only rows whose endpoint domains
+changed are revised. It reaches the same greatest fixpoint as `propagate` from scratch. An empty
+domain cuts the node. At the leaves, the same propagation also uses each row's exact parity
+(`parityPairs`, §8).
+
+### 7.5 Irreducibility constraints
+
+M must be irreducible, so the digraph on rows (i → j when M[i][j] > 0) is strongly connected. The
+search keeps the transitive closure of the digraph on the fixed rows, in both directions
+(`anReach`, `anRB`), extending it by bordering in O(i) per row (`anPrepare`, `anCandidate`,
+`anBorder`). It enforces:
+
+* **Every fixed row reaches an unassigned row.** Invariant: on entering `rows(i)`, every row r < i
+  reaches (through fixed rows) a row with an entry ≥ i. So it suffices that row i reaches a row
+  with an entry > i, an O(1) test (`anOk`).
+* **Look-ahead bound.** Every column needs an entry. Every *source* strongly connected component of
+  the digraph on rows 0 … i must receive an entry from an unassigned row, since nothing else can
+  enter it. Count one per uncovered column, plus one per source component containing no uncovered
+  column. These entries lie in distinct columns, so the unassigned rows carry at least that many
+  (`need`). This bound feeds the entry-sum test.
+* **The last row** must meet every source component of the digraph on rows 0 … NE−2. Under the
+  invariant above, this is exactly the condition for irreducibility.
+
+### 7.6 Spectral pruning: ρ(partial) ≥ c
+
+At depth i, rows i+1 … NE−1 are still zero and the fixed entries are at their least value 1. So the
+partial matrix P is **entrywise ≤ every completion**, and it is block triangular: ρ(P) = ρ of its
+leading (i+1)×(i+1) block. The Perron root is monotone in the entries. So if ρ(P) ≥ c, every
+completion has ρ ≥ c and the subtree is cut. The decision is exact:
+
+* **Proposal (floating point).** `rhoGeFloat` runs Gaussian elimination on cI − P. A pivot ≤ 1e−12
+  proposes ρ ≥ c.
+* **Confirmation 1: Collatz–Wielandt certificate** (`rhoGeCert`, `certBlock`, `intCert`). For each
+  strongly connected block, power iteration gives an approximate Perron vector, rounded to an
+  integer vector x ≥ 0, x ≠ 0. If b·(P x) ≥ a·x holds componentwise (checked exactly), then
+  ρ(P) ≥ a/b, and every Q ≥ P also satisfies b·(Q x) ≥ a·x. (Pᵏx ≥ (a/b)ᵏx gives ‖Pᵏ‖ ≥ (a/b)ᵏ for
+  all k.) The same principle appears in Lean as `le_perronRoot_of_le_mulVec` (`Tetrahedron.lean`).
+* **Confirmation 2: exact elimination** (`rhoGeExact`). This is fraction-free (Bareiss) BigInt
+  elimination of aI − bP. cI − P is a nonsingular M-matrix (ρ(P) < c) **iff** all its leading
+  principal minors are positive. So a minor ≤ 0 proves ρ ≥ c.
+* **Caching.** The decision for row i depends only on T = S restricted to columns ≤ i. It is cached
+  per node (`decStamp`/`decVal`). A pattern containing an already-pruned pattern is pruned at once
+  (`prunedT`, by monotonicity).
+
+Monotonicity of the Perron root for irreducible matrices is `perronRootReal_mono`
+(`PerronFrobenius.lean`) and `perronRoot_mono` (`Irreducible.lean`). The partial matrices here are
+reducible, so the page does not rely on those lemmas directly. Every cut is backed by one of the two
+self-contained exact arguments above.
+
+### 7.7 Schur-complement test (fast proposal for row i)
+
+Fixed rows 0 … i−1 have B = c′I − P_{<i}, with c′ = c(1 + 2⁻¹²) slightly above c. If B is a
+nonsingular M-matrix, let y = B⁻¹·(column i of the fixed rows) ≥ 0. Adding row i with pattern T keeps
+ρ < c′ iff the Schur complement c′ − T_i − Σ_{k<i} T_k y_k is positive. So a candidate row costs
+O(i) instead of a new elimination.
+
+* **Proposal.** A prune is proposed when T_i + Σ T_k y_k ≥ c (up to 1e−12).
+* **Confirmation.** x = (y, 1), scaled and rounded up to integers, is then tested as a
+  Collatz–Wielandt vector. In exact arithmetic the fixed rows give (Px)_k = c′x_k > c·x_k, and this
+  slack absorbs the rounding (`schurCert`, checked exactly once per node). Row i must satisfy
+  b·(Px)_i ≥ a·x_i (`schurCertRow`, checked exactly). If either check fails, the exact test of §7.6
+  is used.
+* **Maintenance.** `schurSetup` computes W = B⁻¹·(columns i … NE−1) by elimination. Normally the
+  parent supplies W for the child by the bordered inverse (`schurBorder`), in O(i) per column.
+
+### 7.8 Whole-node certificates
+
+These prove that **every** completion of a node has ρ ≥ c, killing the node at once.
+
+* **Fixed rows alone** (`confirmRhoGe(i)`): when no Schur vector exists (the fixed rows are already
+  at or above c), the exact test of §7.6 on the fixed rows.
+* **Last row, all at once** (`schurCertAll`, depth NE−1). Every admissible last row S meets each
+  source component C_j of the digraph on rows 0 … NE−2. With x = (y(c′), 1), this gives
+  (P_S x)_{NE−1} ≥ Σ_j min_{k∈C_j} x_k. If that bound and the fixed rows pass the exact
+  Collatz–Wielandt test, x certifies ρ ≥ c for every admissible last row.
+* **`lastRowDead`** (depth NE−2) runs the same test for the child of a candidate S, using the child's
+  Schur vector from the bordered inverse, without creating the child.
+* **`twoRowDead`** (depth NE−2) proves, for each subset J of the source components that row i may
+  miss, that all completions are dead. It uses the integer vectors x = 2ᵉ·X1 + p·X2 built from two
+  Schur columns, with every inequality exact. The candidates S whose J is dead are skipped, and the
+  whole node is skipped when all J are dead. Details are in the code comment above `twoRowDead`.
+* **`threeRowDead`** (depth NE−3, at most two source components) covers all completions of the last
+  three rows.
+  * Any irreducible completion's three new rows must jointly enter every source component C_j and
+    make a strongly connected digraph H on those three rows.
+  * The minimal "feasible" patterns of which components and rows they reach depend only on m and
+    the reach signature; `threeScen` enumerates them once per signature and memoises them.
+  * For each minimal pattern, a damped power iteration finds a candidate vector. It is rounded to
+    integers and checked exactly against a lower bound for each new row. A vector that passed is
+    tried first on the next pattern.
+  * If every pattern has a certificate, the node is dead. The proof is in the comment above
+    `threeScen`.
+
+### 7.9 Symmetry reduction
+
+G is the group of edge permutations induced by the automorphisms of Γ (`buildSymmetry`; skipped if
+it is too large to list: more than 2000 elements, or more than 300 000 enumeration steps).
+Conjugating a map by an automorphism preserves every property searched for, and it permutes M's rows
+and columns together.
+
+* The search keeps only support patterns Z that are **lexicographically least in their G-orbit**
+  (rows compared in order as bitmasks). A partial pattern is cut as soon as some σ already makes σZ
+  smaller.
+* The group elements still tied with the identity are tracked per depth (`symAct`, `symPtr`,
+  `symCnt`).
+* At a full pattern, the stabiliser order gives the orbit size |G·Z| = |G|/|Stab Z| (`symW`).
+* Each map and matrix found under Z counts |G·Z| times, so the totals are exact.
+
+### 7.10 Mod-2 homology test (leaf matrices)
+
+A homotopy equivalence induces an isomorphism on H₁(Γ; F₂) = Z₁(Γ; F₂), the cycle space. On
+1-chains, f_# is M mod 2. So the images of a cycle basis (`cycMask`, from a spanning tree) must be
+linearly independent over F₂ (`mod2Independent`). Over ℤ, the corresponding fact is
+`GraphMap.cycles_bijOn` in `TrainTrack.lean`.
+
+## 8. Stage 2: entries (multiplicities) (`weights`)
+
+For a complete support pattern, the positions of nonzero entries are visited in order (`posI`,
+`posJ`). Each entry starts at 1 and is incremented. The loop for a position stops when
+
+* the entry sum exceeds SMAX, or
+* `prune(NE)` shows ρ ≥ c, since increasing entries only increases ρ (§7.6).
+
+When the last position of a row is reached, `parityPairs` restricts that row's endpoint pairs to
+those matching the row's parity: exactly two odd vertices u, w force {φ(src), φ(tgt)} = {u, w}; no
+odd vertex forces φ(src) = φ(tgt); any other count is impossible. Then `propagate` re-runs arc
+consistency on all rows.
+
+## 9. Stage 3: leaves
+
+`leaf()` receives a complete matrix. It rejects it if the entry sum is ≤ NE or > SMAX, if ρ ≥ c, if
+the mod-2 test fails, or if the vertex-map domains become empty. Then:
+
+1. **Vertex maps** (`phis`): every φ in the propagated domains, consistent with every row's pair
+   mask.
+2. **Paths** (`realizeRow`, `dfsPath`): for each edge, every reduced path from φ(src) to φ(tgt)
+   crossing each edge exactly M[i][j] times (depth-first, never taking a letter followed by its
+   inverse).
+3. **Choices** (`combos`): every combination of one path per edge.
+4. **Train track** (`isTT`): Df maps each direction to the first letter of its image (for a backwards
+   letter, the inverse of the last letter of the image). Start with the turns taken inside the edge
+   images, close the set under Df, and reject if a degenerate turn (a direction paired with itself)
+   appears.
+5. **Homotopy equivalence** (`generatorImages`, `stallingsFull`):
+   * A spanning tree gives a free basis of π₁(Γ, v0), one generator per non-tree edge.
+   * Each generator's image is read off the edge paths and freely reduced (up to one fixed
+     conjugation).
+   * Stallings folding of these words then checks that they generate all of F_r: the folded graph
+     must be a single vertex with an edge for every generator.
+   * A surjective endomorphism of F_r is an automorphism, since free groups are Hopfian.
+6. **Valid map** (`onValid`): see §10.
+
+## 10. Counting maps, and the threshold
+
+* For each valid map, the Perron root of its matrix is computed exactly once per leaf matrix
+  (`perronOf`, cached by characteristic polynomial).
+* Maps with ρ ≥ CAP are ignored, since this pass is complete only below CAP.
+* If ρ is smaller than the best so far, it becomes the new best: the counts restart, and the
+  threshold c drops to just above it (§5).
+* If ρ equals the best, the map is counted with weight `symW` (§7.9). The matrix is counted once per
+  leaf matrix, also with weight `symW`.
+* The first attaining map in search order is kept as the example.
+* At the end (`finish`), λ\* is recomputed from the example's matrix. The page then computes its
+  minimal polynomial and irreducibility certificate (§11) and reports everything.
+
+## 11. Exact arithmetic
+
+* **Polynomials over ℤ** (BigInt arrays, index = degree):
+  * gcd, content and primitive part;
+  * pseudo-division;
+  * square-free part;
+  * Sturm sequences (`makeSturm`, `signVar`).
+* **Characteristic polynomial**: Faddeev–LeVerrier in BigInt (`charpoly`).
+* **Algebraic numbers** (`makeAlg`): the largest real root of a square-free polynomial, isolated in
+  a dyadic interval (lo/2^k, hi/2^k] that contains no other root, and refined by bisection with
+  Sturm counts.
+  * `cmpAlg` compares two of them exactly. It refines until the intervals separate; if they
+    overlap, it tests whether the gcd of the two polynomials has a root in the overlap, which decides
+    equality.
+  * `algDecimal` prints a certified truncation to 15 digits, with "…" unless the value is exact.
+* **Minimal polynomial** (`minimalFactor`):
+  * Strip factors x, x − 1 and x + 1.
+  * Compute numerical roots (Aberth iteration), group them into real linear and conjugate quadratic
+    factors, and try products of these with the root ρ, in order of increasing degree.
+  * A candidate g is accepted only if it has integer coefficients, divides the polynomial exactly,
+    and has exactly one root in ρ's isolating interval (Sturm).
+* **Irreducibility certificate** (`certifyIrreducible`):
+  * Distinct-degree factorisation of g modulo up to 120 odd primes (< 5000) gives the possible
+    degrees of a factor over ℚ, prime by prime.
+  * If the intersection over all primes is {0, deg g}, then g is irreducible over ℚ. (Only tried
+    for deg g ≤ 28.)
+  * If not certified, the page says so ("irreducibility not certified").
+* **Exact inequality tests** (`geExact`, `geExact3`, and the integer checks in the certificates)
+  use double-precision products only below 2⁵³, where they are exact, and BigInt otherwise.
+
+## 12. Probes and skipped passes
+
+* **Probe** (`probeSeed`): before a pass, if the previous pass had at least 2000 nodes, the page runs
+  the same search restricted to entry sum ≤ s, for s = NE + 1, NE + 2, … up to SMAX − 2, under a node
+  budget.
+  * Small entry sums are where small stretch factors live (Ham–Song), so this often finds λ\*
+    quickly.
+  * Any valid map it finds is genuine, with stretch β < CAP. The pass then starts from β (threshold
+    just above β), which prunes far more.
+  * Nothing else from the probe is kept.
+* **Skipping a pass** (`seedPass`): if the probe for CAP finds nothing, the probe for the next cap
+  CAP′ runs too. If that one finds a valid map of stretch β < CAP′, the pass for CAP is not run, and
+  the log says so.
+  * The pass for CAP′ started from β prunes at a threshold > β ≥ λ\*.
+  * So it searches everything the pass for CAP would have searched, finds λ\*, and counts every map
+    attaining it.
+  * The second probe's messages are held back (`postBuf`) and shown only if its result is used.
+
+## 13. Parallel search
+
+With ≥ 2 threads and ≥ 6 edges, `runParallel` uses helper workers built from the same worker source.
+
+* **Timed first attempt.** Each pass first runs on the main worker for up to twice the previous
+  pass's time (120–300 ms), since small passes are faster unsplit. Its messages are held back
+  meanwhile. Past the deadline, every node returns at once (`stopNow`), the partial run and its
+  messages are discarded, and this pass and all later ones run in parallel.
+* **Units and chunks.**
+  * A shallow run of `rows` lists the nodes at the first depth with ≥ 128·P of them (at most NE − 3),
+    in depth-first order. These are the **units**.
+  * Helpers search runs of consecutive units (**chunks**). A chunk follows only the rows leading to
+    its units, applies every test exactly as the sequential search does, and searches each unit's
+    whole subtree.
+  * Chunk sizes target about 20 ms of work each, and at most 1/(8P) of what is left.
+* **Agreement with the sequential result.**
+  * Each chunk starts from the best stretch known when it is handed out. Every threshold exceeds
+    λ\*, so a chunk containing a map of stretch λ\* ends with best λ\* and counts all such maps in it.
+  * λ\* is therefore the least best over all chunks. The counts are summed over the chunks with best
+    λ\*, and the example comes from the earliest such chunk in depth-first order.
+  * So the result is the one the sequential search gives.
+* **Replacement and fallback.** A helper busy for 250 ms on a chunk whose starting best is more than
+  2% above the current best is replaced, and its chunk is requeued and searched again from the
+  start, so every unit is counted exactly once. If a helper fails, the search continues on one
+  thread.
+
+## 14. Output and messages
+
+* **Log.**
+  * Each pass is reported as certified, or as finding valid maps with λ ≈ … (each improvement
+    printed).
+  * Notes report skipped passes, failed verifications and parallel fallback.
+* **Result.**
+  * λ\* (certified decimals), its minimal polynomial, and the number of maps and matrices attaining
+    it.
+  * A map attaining it: the vertex map and edge images (ē = reversed), the spanning tree and free
+    basis, and the induced automorphism of F_r (generators a, b, c, …; images up to one fixed
+    conjugation).
+  * The transition matrix (column e_i = f(e_i)) and its characteristic polynomial.
+* **Search details** (collapsed): the final pass's nodes, leaf matrices, irreducible train tracks
+  and valid maps, and the totals over all passes. If Γ has symmetry, it also gives the group order
+  and notes that the node, leaf and map counts in that paragraph are for the symmetry-reduced search.
+* **Errors** (a disconnected graph, too many edges or vertices, an internal error or a worker
+  crash) are shown in place of the result.
+* **Status line during the search**: the counts of nodes, leaf matrices, irreducible train tracks
+  (maps passing `isTT`) and valid maps (also passing `stallingsFull`) across all passes.
+
+## 15. The Lean files
+
+Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`; see
+`lakefile.toml`). The proofs use no `sorry` and no axioms beyond Lean's standard ones.
+
+| File | Contents | Used by the page |
+|---|---|---|
+| `PerronFrobenius.lean` | Perron–Frobenius for irreducible real matrices (`perron_frobenius`, `perron_frobenius_nat`), eigenvector uniqueness, and monotonicity of the Perron root `perronRootReal_mono` | background for §7.6 |
+| `Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `perronRoot_mono` | background for §7.6 |
+| `HamSongLemma.lean` | **`Ham_Song`**: \|M\| − (n − 1) ≤ ρ(M)ⁿ for irreducible ℕ-matrices | **SMAX** (§7.1), probes (§12) |
+| `TrainTrack.lean` | Graphs, edge paths, graph maps, transition and signed matrices, train tracks, homotopy equivalences; `card_succ_le_entrySum` (entry sum ≥ n + 1); `GraphMap.cycles_bijOn` (bijection on cycle space) | entry sum > NE (§7.1), mod-2 test (§7.10) |
+| `TrainTrackTransition.lean` | `IsTrainTrackTransition`: matrices of irreducible expanding train-track maps | the matrix-level statement of the problem |
+| `RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
+| `RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |
+| `OnionTheorem.lean` | n-onion (n ≥ 3): λ\* = largest root of xⁿ − 2x − 1 (`onion_theorem`, `onion_min_stretchFactor`) | proved case (§4) |
+| `Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above; `le_perronRoot_of_le_mulVec` (Collatz–Wielandt) | proved case (§4), certificate principle (§7.6) |
+
+**What is and is not formalised.** The Lean files prove the matrix inequalities (Ham–Song,
+Perron–Frobenius, monotonicity, Collatz–Wielandt lower bounds) and the three closed-form results.
+The JavaScript search itself (its enumeration and pruning rules §7.2–7.9, folding, and exact
+algebraic-number arithmetic) is not formalised. Its correctness rests on the arguments given in this
+README and in the code comments, and every pruning decision is confirmed with exact integer
+arithmetic at run time.
+
+## 16. Code map of `index.html`
+
+| Lines (approx.) | Part |
+|---|---|
+| 1–104 | HTML and CSS: editor panel, result panel |
+| 106–139 | Comment: what is searched and the algorithm outline |
+| 140–480 | Worker: BigInt polynomials, Sturm sequences, algebraic numbers, characteristic polynomial, minimal polynomial, irreducibility certificate |
+| 481–527 | Search state; `setThreshold` (Ham–Song SMAX) |
+| 528–634 | ρ ≥ c tests: `rhoGeFloat`, `rhoGeCert`/`certBlock`/`intCert`, `rhoGeExact`, `prune`, `confirmRhoGe` |
+| 635–719 | Irreducibility closure `anPrepare`/`anCandidate`/`anBorder`; `propagateInc` |
+| 720–854 | Schur complement: `schurCert`, `schurCertRow`, `certRows`, `schurCertAll`, `geExact`, `schurSetup`, `schurBorder`, `lastRowDead` |
+| 855–1050 | `threeScen`, `geExact3`, `threeAtoms`, `threeAtomsI`, `threeRowDead` |
+| 1051–1127 | `twoRowDead`, `mod2Independent` |
+| 1128–1294 | Progress, `propagate`, `parityPairs`, `realizeRow`/`dfsPath`, `isTT`, free groups and `stallingsFull` |
+| 1295–1462 | `rows` (Stage 1), `rowExcess` |
+| 1463–1581 | `weights`, `leaf`, `phis`, `combos`, `perronOf`, `onValid`, `setThresholdFromBest`, `setupGraph` |
+| 1582–1653 | `buildPairMasks` (pair masks, T-join table, parity ranges) |
+| 1654–1713 | `buildSymmetry` |
+| 1714–1837 | Proved cases `theoremCase`/`tryTheorem`, special cases, `capList` |
+| 1838–1931 | `run`, passes, `probeSeed`, `seedPass`, `runPasses` |
+| 1932–2182 | Parallel search: `helperSetup`, `runChunk`, `runParallel`; `finish`; worker message handler |
+| 2184–end | Page script: graph editor, search control, rendering of results |

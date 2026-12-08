@@ -494,6 +494,9 @@ var anReach, anRB, anTo, anOut, anOk, anCov, anSrc = new Int32Array(32), anSrcN 
 var domAt, incRows, wlQ = new Int32Array(32), inWl = new Uint8Array(32);                              /* propagateInc */
 var decStamp, decVal, nodeCounter = 0;   /* per-depth caches of prune decisions for row patterns */
 var lastSrc = new Int32Array(32), nodeSrc = new Int32Array(32), nodeSrcN = 0, twoX1 = new Float64Array(32), twoX2 = new Float64Array(32);
+var t3Src = new Int32Array(32), t3SrcN = 0, t3Memo = new Map(), t3SC = null, t3rU = new Int32Array(3), t3nsK = new Int32Array(32), t3nsR = new Int32Array(32);   /* threeRowDead */
+var t3wx = new Float64Array(32), t3x = new Float64Array(3), t3f = new Float64Array(3), t3q = new Float64Array(8), t3cE = new Float64Array(8);
+var t3X = new Float64Array(33), t3tQ = new Float64Array(4 * 32), t3tE = new Float64Array(8 * 32), t3tN = new Float64Array(3 * 32), t3sl = new Int32Array(1024), t3so = new Int32Array(33);
 var popc, cycMask;               /* popcount of each support; F₂ cycle basis as edge bitmasks */
 var cwReach = new Int32Array(32), cwX = new Float64Array(32), cwY = new Float64Array(32), cwI = new Float64Array(32), cwIdx = new Int32Array(32);
 var symN = 0, symG = 1, symW = 1, symInv, symLo, symHi, symAct, symPtr, symCnt;   /* symmetry (buildSymmetry) */
@@ -822,6 +825,208 @@ function lastRowDead(i, S, z) {
   x[i] = u;
   return schurCertAll(NE - 1, x, anSrc, anSrcN);   /* source components of rows 0..NE−2, from anCandidate */
 }
+/* Depth i = NE−3 (rows 0..i−1 fixed, i > 0): is ρ ≥ c for every completion of the last three rows?
+   Let U = {i, i+1, L} (L = NE−1), C_1..C_m the source components of the digraph D₀ on rows < i
+   (t3Src, from the parent's anCandidate), NS the other rows < i, and for a row k < i let rU(k) ⊆ U be
+   the columns in U where k, or a row that k reaches in D₀, has an entry (all rows of C_j have the
+   same rU(C_j)).  Take an irreducible completion P, and for u ∈ U let Q_u = {j : row u meets C_j} and
+   E_u = the v ∈ U∖{u} that row u has as an entry or reaches through an entry in NS.  Then
+   (1) every j is in some Q_u: only the rows in U can enter a source component of D₀, and
+   (2) the digraph H on U with edges u → v for v ∈ (rU(Q_u) ∪ E_u)∖{u} is strongly connected: cut a
+   path of P between two rows of U at the rows of U it passes through.
+   Call a triple (Q_u, E_u)_{u∈U} feasible when (1) and (2) hold.  Feasibility only grows with the sets
+   and depends only on m and the rU(C_j), so the minimal feasible triples σ are listed once for each
+   such signature (threeScen).  Some σ ≤ (Q_u, E_u)_u, and then for every x ≥ 0
+     (Px)_u ≥ Σ_{j ∈ Q_u(σ)} min_{C_j} x + cost(E_u(σ)),   cost(∅) = 0,
+     cost({v}) = min(x_v, min of x_k over k ∈ NS with v ∈ rU(k)),
+     cost({v, w}) = min(cost({v}) + cost({w}), min of x_k over k ∈ NS with v, w ∈ rU(k)),
+   since row u has an entry in each such C_j and, for each v ∈ E_u(σ), the entry v or an entry k ∈ NS
+   with v ∈ rU(k) (one k may serve both).  So if for every minimal feasible σ some integer x ≥ 0, x ≠ 0,
+   passes the exact Collatz–Wielandt test b·(Px)_r ≥ a·x_r on the fixed rows r < i and b·bound_u ≥ a·x_u
+   for u ∈ U, then every irreducible completion has ρ ≥ c, and the node has no survivors.
+   The candidates: x on the rows < i is W·(x_i, x_{i+1}, x_L), with W the Schur columns i, i+1, L (the
+   solutions for c′, so the fixed rows hold with slack), and (x_i, x_{i+1}, x_L) approximates the
+   nonlinear Perron vector of σ's bound map, found by a damped power iteration in floating point.
+   Each candidate is rounded to integers and checked exactly; a checked x is tried first on the next σ. */
+function threeScen(m, rU) {      /* the minimal feasible triples, each row packed as Q | E << 4 */
+  var key = m * 512 + rU[0] * 64 + rU[1] * 8 + rU[2], got = t3Memo.get(key);
+  if (got) return got;
+  var allC = (1 << m) - 1, nP = 128, out = [], u, j, a, b, c;   /* p = Q | E << 4 with Q ≤ allC, E < 8 */
+  if (!t3SC) {                                     /* t3SC[h0 | h1 << 3 | h2 << 6]: is the digraph on U with out-sets h_u strongly connected? */
+    t3SC = new Uint8Array(512);
+    for (var hh = 0; hh < 512; hh++) {
+      var ok = 1;
+      for (var s0 = 0; s0 < 3 && ok; s0++) {
+        var seen = 1 << s0, fr = seen;
+        while (fr) { var nf = 0; for (var v = 0; v < 3; v++) if ((fr >> v) & 1) nf |= (hh >> (3 * v)) & 7; fr = nf & ~seen; seen |= nf; }
+        if (seen !== 7) ok = 0;
+      }
+      t3SC[hh] = ok;
+    }
+  }
+  var rq = new Int32Array(allC + 1), hOf = [new Int32Array(nP), new Int32Array(nP), new Int32Array(nP)];
+  for (var Q = 1; Q <= allC; Q++) { var lb = Q & -Q; rq[Q] = rq[Q ^ lb] | rU[31 - Math.clz32(lb)]; }
+  for (u = 0; u < 3; u++) for (var p = 0; p < nP; p++) hOf[u][p] = (((p >> 4) | rq[p & 15]) & ~(1 << u)) << (3 * u);
+  var feas = function (p0, p1, p2) {
+    return ((p0 | p1 | p2) & 15) === allC && t3SC[hOf[0][p0] | hOf[1][p1] | hOf[2][p2]] === 1;
+  };
+  var T = [0, 0, 0], ty = [[], [], []], ia, ib, ic;
+  for (u = 0; u < 3; u++) for (var Q2 = 0; Q2 <= allC; Q2++) for (var E2 = 0; E2 < 8; E2++) if (!((E2 >> u) & 1)) ty[u].push(Q2 | E2 << 4);
+  for (ia = 0; ia < ty[0].length; ia++) for (ib = 0; ib < ty[1].length; ib++) for (ic = 0; ic < ty[2].length; ic++) {
+    a = ty[0][ia]; b = ty[1][ib]; c = ty[2][ic];
+    if (!feas(a, b, c)) continue;
+    T[0] = a; T[1] = b; T[2] = c;
+    var minimal = true;
+    for (u = 0; u < 3 && minimal; u++) {
+      var keep = T[u];
+      for (var bits = keep & (allC | 112); bits && minimal; bits &= bits - 1) {
+        T[u] = keep ^ (bits & -bits);
+        if (feas(T[0], T[1], T[2])) minimal = false;
+      }
+      T[u] = keep;
+    }
+    if (minimal) out.push(a, b, c);
+  }
+  got = new Int32Array(out);
+  t3Memo.set(key, got);
+  return got;
+}
+/* b·s ≥ a·x for nonnegative integers s, x < 2^53 (exact: a product below 2^53 is exact, and so is a
+   product by b when b is a power of two) */
+function geExact3(s, x) {
+  var lhs = s * cq.bF, rhs = x * cq.aF;
+  if (rhs < 9007199254740992 && (lhs < 9007199254740992 || cq.bPow2)) return lhs >= rhs;
+  return BigInt(s) * cq.b >= BigInt(x) * cq.a;
+}
+/* the float bounds at t3x: t3q[Q] = Σ_{j∈Q} min_{C_j} x, t3cE[E] = cost(E) (see threeRowDead) */
+function threeAtoms(i, W, m, nNS) {
+  var L = NE - 1, x0 = t3x[0], x1 = t3x[1], x2 = t3x[2], k, j, t;
+  for (k = 0; k < i; k++) t3wx[k] = W[k * NE + i] * x0 + W[k * NE + i + 1] * x1 + W[k * NE + L] * x2;
+  t3q[0] = 0;
+  for (j = 0; j < m; j++) {
+    var mn = Infinity;
+    for (t = t3Src[j]; t; t &= t - 1) { var v = t3wx[31 - Math.clz32(t & -t)]; if (v < mn) mn = v; }
+    var bj = 1 << j;
+    for (var Q = 0; Q < bj; Q++) t3q[Q | bj] = t3q[Q] + mn;
+  }
+  var c0 = x0, c1 = x1, c2 = x2, p01 = Infinity, p02 = Infinity, p12 = Infinity;
+  for (var n = 0; n < nNS; n++) {
+    var r = t3nsR[n], w = t3wx[t3nsK[n]];
+    if ((r & 1) && w < c0) c0 = w;
+    if ((r & 2) && w < c1) c1 = w;
+    if ((r & 4) && w < c2) c2 = w;
+    if ((r & 3) === 3 && w < p01) p01 = w;
+    if ((r & 5) === 5 && w < p02) p02 = w;
+    if ((r & 6) === 6 && w < p12) p12 = w;
+  }
+  t3cE[0] = 0; t3cE[1] = c0; t3cE[2] = c1; t3cE[4] = c2;
+  t3cE[3] = Math.min(c0 + c1, p01); t3cE[5] = Math.min(c0 + c2, p02); t3cE[6] = Math.min(c1 + c2, p12);
+}
+/* the same bounds, exactly, for the integer vector t3X (entries < 2^27, so the sums are exact), into
+   slot b of the tables: t3tQ[4b + Q], t3tE[8b + E]; and t3tN[3b + u], the least integer s with
+   b·s ≥ a·x_u (so a bound passes exactly when it is ≥ t3tN) */
+function threeAtomsI(i, m, nNS, sl) {
+  var j, t, X = t3X, oQ = 4 * sl, oE = 8 * sl;
+  t3tQ[oQ] = 0;
+  for (j = 0; j < m; j++) {
+    var mn = Infinity;
+    for (t = t3Src[j]; t; t &= t - 1) { var v = X[31 - Math.clz32(t & -t)]; if (v < mn) mn = v; }
+    var bj = 1 << j;
+    for (var Q = 0; Q < bj; Q++) t3tQ[oQ + (Q | bj)] = t3tQ[oQ + Q] + mn;
+  }
+  var c0 = X[i], c1 = X[i + 1], c2 = X[i + 2], p01 = Infinity, p02 = Infinity, p12 = Infinity;
+  for (var n = 0; n < nNS; n++) {
+    var r = t3nsR[n], w = X[t3nsK[n]];
+    if ((r & 1) && w < c0) c0 = w;
+    if ((r & 2) && w < c1) c1 = w;
+    if ((r & 4) && w < c2) c2 = w;
+    if ((r & 3) === 3 && w < p01) p01 = w;
+    if ((r & 5) === 5 && w < p02) p02 = w;
+    if ((r & 6) === 6 && w < p12) p12 = w;
+  }
+  t3tE[oE] = 0; t3tE[oE + 1] = c0; t3tE[oE + 2] = c1; t3tE[oE + 4] = c2;
+  t3tE[oE + 3] = Math.min(c0 + c1, p01); t3tE[oE + 5] = Math.min(c0 + c2, p02); t3tE[oE + 6] = Math.min(c1 + c2, p12);
+  for (var u = 0; u < 3; u++) {
+    var xu = X[i + u], q = 0;
+    if (xu > 0) {
+      q = Math.ceil(xu * cq.aF / cq.bF);
+      while (!geExact3(q, xu)) q++;
+      while (q > 0 && geExact3(q - 1, xu)) q--;
+    }
+    t3tN[3 * sl + u] = q;
+  }
+}
+function threeRowDead(i) {
+  var m = t3SrcN;
+  if (m > 2 || !cq.small) return false;
+  var W = schurWs[i], R0 = anReach[i], k, j, t, t2, allSrc = 0, u;
+  t3rU[0] = t3rU[1] = t3rU[2] = 0;
+  for (j = 0; j < m; j++) {
+    var Cj = t3Src[j], k0 = 31 - Math.clz32(Cj & -Cj), ru = 0;
+    allSrc |= Cj;
+    for (t = (1 << k0) | R0[k0]; t; t &= t - 1) ru |= succm[31 - Math.clz32(t & -t)] >> i;
+    t3rU[j] = ru & 7;
+  }
+  var nNS = 0;
+  for (t = ((1 << i) - 1) & ~allSrc; t; t &= t - 1) {
+    var kn = 31 - Math.clz32(t & -t), rn = 0;
+    for (t2 = (1 << kn) | R0[kn]; t2; t2 &= t2 - 1) rn |= succm[31 - Math.clz32(t2 & -t2)] >> i;
+    t3nsK[nNS] = kn; t3nsR[nNS] = rn & 7; nNS++;
+  }
+  var lst = threeScen(m, t3rU), nS = lst.length / 3, c = cq.f, cm = c * (1 + 1 / 2048), nB = 0, fresh = false, b2;
+  var SCALE = cq.aF < 134217728 && (cq.bPow2 || cq.bF < 16777216) ? 67108864 : 1048576, full = (1 << NE) - 1;   /* sums stay below 2^29 */
+  var nl = 0;
+  for (k = 0; k < i; k++) { t3so[k] = nl; for (t = succm[k] & full; t; t &= t - 1) t3sl[nl++] = 31 - Math.clz32(t & -t); }
+  t3so[i] = nl;
+  t3x[0] = t3x[1] = t3x[2] = 1;
+  for (var s = 0; s < nS; s++) {
+    var p0 = lst[3 * s], p1 = lst[3 * s + 1], p2 = lst[3 * s + 2], q0 = p0 & 15, e0 = p0 >> 4, q1 = p1 & 15, e1 = p1 >> 4, q2 = p2 & 15, e2 = p2 >> 4;
+    for (b2 = nB - 1; b2 >= 0; b2--)              /* the checked x so far, latest first, exactly */
+      if (t3tQ[4 * b2 + q0] + t3tE[8 * b2 + e0] >= t3tN[3 * b2] && t3tQ[4 * b2 + q1] + t3tE[8 * b2 + e1] >= t3tN[3 * b2 + 1] &&
+          t3tQ[4 * b2 + q2] + t3tE[8 * b2 + e2] >= t3tN[3 * b2 + 2]) break;
+    if (b2 >= 0) continue;
+    if (nB === 32) return false;
+    if (!fresh) { threeAtoms(i, W, m, nNS); fresh = true; }
+    var good = false;
+    for (var it = 0; it < 40; it++) {
+      t3f[0] = t3q[q0] + t3cE[e0]; t3f[1] = t3q[q1] + t3cE[e1]; t3f[2] = t3q[q2] + t3cE[e2];
+      var mnR = Infinity, mxR = 0;
+      for (u = 0; u < 3; u++) { var xu = t3x[u]; if (xu > 0) { var rr = t3f[u] / xu; if (rr < mnR) mnR = rr; if (rr > mxR) mxR = rr; } else mxR = Infinity; }
+      if (mnR >= cm) { good = true; break; }
+      if (mxR < c) return false;                   /* x > 0 and f(x) < c·x: this σ has no certificate */
+      var y0 = t3f[0] + c * t3x[0], y1 = t3f[1] + c * t3x[1], y2 = t3f[2] + c * t3x[2], mx = Math.max(y0, y1, y2);
+      if (!(mx > 0)) return false;
+      y0 /= mx; y1 /= mx; y2 /= mx;
+      t3x[0] = y0 < 1e-9 ? 0 : y0; t3x[1] = y1 < 1e-9 ? 0 : y1; t3x[2] = y2 < 1e-9 ? 0 : y2;
+      threeAtoms(i, W, m, nNS);
+    }
+    if (!good) return false;
+    /* round to integers: x ≈ scale·(W·t3x, t3x) rounded up (the fixed rows have slack c′ − c); a
+       fixed row that then fails the exact test while its entry is small is set to 0 (which only
+       lowers the rows into it, so all are tested again) */
+    var mxv = Math.max(t3x[0], t3x[1], t3x[2]);
+    for (k = 0; k < i; k++) if (t3wx[k] > mxv) mxv = t3wx[k];
+    var sc = SCALE / mxv;
+    for (k = 0; k < i; k++) t3X[k] = Math.ceil(t3wx[k] * sc);
+    for (u = 0; u < 3; u++) t3X[i + u] = Math.ceil(t3x[u] * sc);
+    for (var again = true; again; ) {              /* the fixed rows, exactly */
+      again = false;
+      for (var r = 0; r < i; r++) {
+        var xr = t3X[r]; if (xr === 0) continue;
+        var sum = 0;
+        for (var l = t3so[r], le = t3so[r + 1]; l < le; l++) sum += t3X[t3sl[l]];
+        if (geExact3(sum, xr)) continue;
+        if (xr * 256 > SCALE) return false;
+        t3X[r] = 0; again = true;
+      }
+    }
+    threeAtomsI(i, m, nNS, nB);
+    if (!(t3tQ[4 * nB + q0] + t3tE[8 * nB + e0] >= t3tN[3 * nB] && t3tQ[4 * nB + q1] + t3tE[8 * nB + e1] >= t3tN[3 * nB + 1] &&
+          t3tQ[4 * nB + q2] + t3tE[8 * nB + e2] >= t3tN[3 * nB + 2])) return false;
+    nB++;
+  }
+  return true;
+}
 /* Depth i = NE−2 (rows 0..i−1 fixed, i > 0): for which rows S at i is ρ ≥ c for every completion?
    Let C_1..C_m be the source components of the digraph D₀ on rows < i (nodeSrc, from the parent's
    anCandidate) and `to` the rows of D₀ reaching row i.  For a row S at i let J = {j : S misses C_j}.
@@ -1106,6 +1311,7 @@ function rows(i) {
   var srcC = null, nSrc = 0, okHi = 0, cov = 0;
   if (notLast) {
     if (i === NE - 2) { nodeSrcN = anSrcN; for (var s1 = 0; s1 < anSrcN; s1++) nodeSrc[s1] = anSrc[s1]; }   /* see twoRowDead */
+    if (i === NE - 3) { t3SrcN = anSrcN; for (var s2 = 0; s2 < anSrcN; s2++) t3Src[s2] = anSrc[s2]; }       /* see threeRowDead */
     anPrepare(i);
     okHi = anOk[i] | ~mask;                        /* row i needs an entry here (see anCandidate) */
     cov = anCov[i];
@@ -1141,6 +1347,7 @@ function rows(i) {
       haveY = i === 0 || (schurBVer[i] === cqVer ? schurBOk[i] === 1 : schurSetup(i));
       if (!haveY && confirmRhoGe(i)) break;        /* the fixed rows alone already reach ρ ≥ c */
       if (srcC && haveY && schurCertAll(i, y, srcC, nSrc)) { stats.exactChecks++; stats.nodeCerts++; break; }
+      if (i === NE - 3 && i > 0 && haveY && threeRowDead(i)) { stats.exactChecks++; stats.nodeCerts++; break; }
       twoMask = i === NE - 2 && i > 0 && haveY ? twoRowDead(i, y) : 0;
       if (twoMask && twoMask === (nodeSrcN === 5 ? -1 : (1 << (1 << nodeSrcN)) - 1)) { stats.exactChecks++; stats.nodeCerts++; break; }
     }
@@ -1587,7 +1794,7 @@ function beginPass(c) {          /* the pass for stretch < CAP = c[0]/c[1] */
 function probeSeed(c, b2, b3) {  /* ends with beginPass(c) done; returns null or a valid map's stretch and matrix */
   var found = null;
   beginPass(c);
-  if (prevPassNodes < 5000) return null;
+  if (prevPassNodes < 2000) return null;
   var top = SMAX - 2, n0 = stats.nodes;
   try {
     for (var s = NE + 1; s <= top && !found && !stopNow; s++) {

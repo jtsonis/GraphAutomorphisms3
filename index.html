@@ -115,7 +115,7 @@
        (c) a train track map (every iterate f^k(e) is reduced).
      The stretch factor is ρ(M), M[i][j] = number of times f(e_i) crosses e_j (either direction).
 
-     ALGORITHM (complete for ρ < CAP).  For CAP = 1.1, 1.2, …:
+     ALGORITHM (complete for ρ < CAP).  For CAP = 1, 1.05, 1.1, …, 2, 2.25, 2.5, 3, …:
        Enumerate all candidate matrices M row by row.  Row i's support must be a connected edge
        set containing φ(src e_i), φ(tgt e_i) for some vertex map φ; the parity of row i must make
        the odd-degree vertices of its counted multigraph exactly {φ(src)} Δ {φ(tgt)}; φ is a CSP
@@ -1746,8 +1746,9 @@ function leafVertex(g) {
 
 /* the list of caps: every pass is complete for stretch < CAP */
 function capList() {
-  var L = [[11n, 10n], [6n, 5n], [13n, 10n], [7n, 5n], [3n, 2n], [8n, 5n], [17n, 10n], [9n, 5n], [2n, 1n],
-           [9n, 4n], [5n, 2n], [3n, 1n], [7n, 2n], [4n, 1n], [5n, 1n], [6n, 1n], [8n, 1n]];
+  var L = [];                                       /* 1, 1.05, 1.1, …, 2 (in lowest terms), then coarser */
+  for (var k = 20n; k <= 40n; k++) { var g = bgcd(k, 20n); L.push([k / g, 20n / g]); }
+  L.push([9n, 4n], [5n, 2n], [3n, 1n], [7n, 2n], [4n, 1n], [5n, 1n], [6n, 1n], [8n, 1n]);
   var x = 8n; while (L.length < 60) { x = x * 5n / 4n + 1n; L.push([x, 1n]); }
   return L;
 }

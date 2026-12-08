@@ -411,18 +411,29 @@ These prove that **every** completion of a node has ρ ≥ c, killing the node a
 
 ### 7.9 Symmetry reduction
 
-G is the group of edge permutations induced by the automorphisms of Γ (`buildSymmetry`; skipped if
-it is too large to list: more than 2000 elements, or more than 300 000 enumeration steps).
-Conjugating a map by an automorphism preserves every property searched for, and it permutes M's rows
-and columns together.
+G is the group of edge permutations induced by the automorphisms of Γ (`buildSymmetry`,
+`listAut`). Conjugating a map by an automorphism preserves every property searched for, and it
+permutes M's rows and columns together.
 
 * The search keeps only support patterns Z that are **lexicographically least in their G-orbit**
   (rows compared in order as bitmasks). A partial pattern is cut as soon as some σ already makes σZ
   smaller.
-* The group elements still tied with the identity are tracked per depth (`symAct`, `symPtr`,
-  `symCnt`).
-* At a full pattern, the stabiliser order gives the orbit size |G·Z| = |G|/|Stab Z| (`symW`).
-* Each map and matrix found under Z counts |G·Z| times, so the totals are exact.
+* At a full pattern, the stabiliser order gives the orbit size |G·Z| = |G|/|Stab Z| (`symW`). Each
+  map and matrix found under Z counts |G·Z| times, so the totals are exact.
+* **Large groups.** If G has more than 50,000 elements (or listing it takes more than 4 million
+  steps), the search uses the subgroup H of automorphisms fixing e_0 … e_{k−1}, for the least k
+  that makes H small enough. Lex-least in the H-orbit, counted |H|/|Stab_H Z| times, is exact for
+  any group H, so the totals stay exact; only the pruning is weaker. The search details say when
+  this happens. (Before, any group with more than 2000 elements switched the reduction off
+  entirely. For `0-1 0-0 1-1 0-1 0-0 1-1 0-0 0-1 1-1 1-1 0-0`, whose group has order 6912, that made
+  the λ < 1.15 pass about 83 million nodes instead of 67,000.)
+* **Incremental test.** Row p of σZ is σ applied to row σ⁻¹(p) of Z, so it can be compared with
+  row p of Z once rows p and σ⁻¹(p) are both fixed, at depth max(p, σ⁻¹(p)). Each undecided σ waits
+  in a list for that depth (`symWE`, `symWP`), together with the first row p not yet compared.
+  * At depth i, only the σ waiting at i are compared, for each candidate row S. σZ < Z cuts S.
+    σZ > Z drops σ for this subtree. A σ that still agrees moves to the list for a later depth.
+  * The σ waiting at depth NE are exactly the non-identity elements of Stab Z.
+  * So the cost per candidate is the number of σ that can actually be decided there, not |G|.
 
 ### 7.10 Mod-2 homology test (leaf matrices)
 
@@ -614,11 +625,11 @@ arithmetic at run time.
 | 855–1050 | `threeScen`, `geExact3`, `threeAtoms`, `threeAtomsI`, `threeRowDead` |
 | 1051–1127 | `twoRowDead`, `mod2Independent` |
 | 1128–1294 | Progress, `propagate`, `parityPairs`, `realizeRow`/`dfsPath`, `isTT`, free groups and `stallingsFull` |
-| 1295–1462 | `rows` (Stage 1), `rowExcess` |
-| 1463–1581 | `weights`, `leaf`, `phis`, `combos`, `perronOf`, `onValid`, `setThresholdFromBest`, `setupGraph` |
-| 1582–1653 | `buildPairMasks` (pair masks, T-join table, parity ranges) |
-| 1654–1713 | `buildSymmetry` |
-| 1714–1837 | Proved cases `theoremCase`/`tryTheorem`, special cases, `capList` |
-| 1838–1931 | `run`, passes, `probeSeed`, `seedPass`, `runPasses` |
-| 1932–2182 | Parallel search: `helperSetup`, `runChunk`, `runParallel`; `finish`; worker message handler |
-| 2184–end | Page script: graph editor, search control, rendering of results |
+| 1295–1469 | `rows` (Stage 1), `rowExcess` |
+| 1470–1588 | `weights`, `leaf`, `phis`, `combos`, `perronOf`, `onValid`, `setThresholdFromBest`, `setupGraph` |
+| 1589–1660 | `buildPairMasks` (pair masks, T-join table, parity ranges) |
+| 1661–1735 | `buildSymmetry`, `listAut` (symmetry, wait lists, subgroup fallback) |
+| 1736–1859 | Proved cases `theoremCase`/`tryTheorem`, special cases, `capList` |
+| 1860–1953 | `run`, passes, `probeSeed`, `seedPass`, `runPasses` |
+| 1954–2204 | Parallel search: `helperSetup`, `runChunk`, `runParallel`; `finish`; worker message handler |
+| 2206–end | Page script: graph editor, search control, rendering of results |

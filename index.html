@@ -503,7 +503,7 @@ var t3wx = new Float64Array(32), t3x = new Float64Array(3), t3f = new Float64Arr
 var t3X = new Float64Array(33), t3tQ = new Float64Array(4 * 32), t3tE = new Float64Array(8 * 32), t3tN = new Float64Array(3 * 32), t3sl = new Int32Array(1024), t3so = new Int32Array(33);
 var popc, cycMask;               /* popcount of each support; F₂ cycle basis as edge bitmasks */
 var cwReach = new Int32Array(32), cwX = new Float64Array(32), cwY = new Float64Array(32), cwI = new Float64Array(32), cwIdx = new Int32Array(32);
-var symN = 0, symG = 1, symW = 1, symInv, symLo, symHi, symAct, symPtr, symCnt;   /* symmetry (buildSymmetry) */
+var symN = 0, symG = 1, symW = 1, symFix = 0, symPerm, symInv, symWE, symWP, symWL, symW0, symBase;   /* symmetry (buildSymmetry) */
 var capAlg, best, bestVer, bestMaps, bestMats, bestExample, leafSt;
 var stats, lastPost, runStart, curCapLabel, charCache;
 var unitList = null, unitLen = 0, uCur = new Int32Array(18), uEnd = new Int32Array(18), supPos;   /* parallel search: */
@@ -1298,9 +1298,9 @@ function rows(i) {
   if (stopNow) return;                             /* a timed run or a probe that ran out (see nextPass, probeSeed) */
   if (i === collectAt) { collected.push(Array.from(succm.subarray(0, i))); return; }   /* a unit: see runParallel */
   if (i === NE) {
-    /* the σ still undecided here fix Z; the others make σZ larger.  Orbit–stabilizer gives |G·Z|. */
+    /* the σ waiting at depth NE fix Z; the others make σZ larger.  Orbit–stabilizer gives |G·Z|. */
     if (symN) {
-      var stab = 1 + symCnt[NE];
+      var stab = 1 + symWL[NE];
       if (symG % stab) throw new Error('internal error: stabilizer order does not divide |G|');
       symW = symG / stab;
     } else symW = 1;
@@ -1309,6 +1309,10 @@ function rows(i) {
     stats.matrices++;
     weights(0);
     return;
+  }
+  if (symN) {                                      /* the wait lists as the parent left them (see buildSymmetry) */
+    if (i === 0) for (var d9 = 0; d9 <= NE; d9++) symWL[d9] = symW0[d9];
+    for (var d8 = i + 1; d8 <= NE; d8++) symBase[i][d8] = symWL[d8];
   }
   var full = (1 << NE) - 1, rest = NE - i - 1, notLast = i + 1 < NE;
   var mask = (1 << (i + 1)) - 1, ds = decStamp[i], dv = decVal[i], Ai = A[i];
@@ -1375,21 +1379,24 @@ function rows(i) {
     var T = S & mask, dec = ds[T] === nodeId ? dv[T] : 0;
     if (dec === 2) continue;                       /* cached: ρ ≥ c (exactly confirmed) */
     if (symN) {                                    /* lex-least in the G-orbit (see buildSymmetry) */
-      var ca = symAct[i], cpt = symPtr[i], cn = symCnt[i], na = symAct[i + 1], np = symPtr[i + 1], nn = 0, bad = false;
-      for (var t = 0; t < cn; t++) {
-        var gk = ca[t], r0 = cpt[t], inv = symInv[gk], lo = symLo[gk], hi = symHi[gk], st = 0;
+      var sb = symBase[i], wE = symWE[i], wP = symWP[i], wn = symWL[i], bad = false;
+      for (var d7 = i + 1; d7 <= NE; d7++) symWL[d7] = sb[d7];   /* drop what the previous S pushed */
+      for (var t = 0; t < wn; t++) {
+        var gk = wE[t], r0 = wP[t], off = gk * NE, st = 0;
         while (r0 <= i) {
-          var q0 = inv[r0]; if (q0 > i) break;
-          var zr = r0 === i ? S : succm[r0], zq = q0 === i ? S : succm[q0];
-          var bz = lo[zq & 255] | hi[zq >> 8];
+          var q0 = symInv[off + r0]; if (q0 > i) break;
+          var zr = r0 === i ? S : succm[r0], zq = q0 === i ? S : succm[q0], bz = 0;
+          for (var tz = zq; tz; tz &= tz - 1) bz |= 1 << symPerm[off + 31 - Math.clz32(tz & -tz)];
           if (bz !== zr) { st = bz < zr ? -1 : 1; break; }
           r0++;
         }
         if (st < 0) { bad = true; break; }
-        if (st === 0) { na[nn] = gk; np[nn] = r0; nn++; }
+        if (st === 0) {                            /* rows < r0 agree: wait until row r0 can be compared */
+          var wk = r0 >= NE ? NE : Math.max(r0, symInv[off + r0]), ln = symWL[wk];
+          symWE[wk][ln] = gk; symWP[wk][ln] = r0; symWL[wk] = ln + 1;
+        }
       }
       if (bad) { stats.symCuts++; continue; }
-      symCnt[i + 1] = nn;
     }
     if (dec === 0) {                               /* ρ of rows 0..i ≥ c ?  depends only on T */
       var isPruned = false;
@@ -1658,9 +1665,41 @@ function buildPairMasks() {
    keeps only 0/1 support patterns Z that are lexicographically least in their G-orbit (rows compared
    in order, as bitmasks): a partial pattern is cut when some σ already makes σZ smaller.  Each Z′ in
    the orbit of Z carries as many matrices and maps as Z (σ is a bijection), so every map or matrix
-   found under Z counts |G·Z| = |G| / |Stab Z| times, and the totals are exact. */
+   found under Z counts |G·Z| = |G| / |Stab Z| times, and the totals are exact.
+   If G has more than SYM_MAX elements, the search uses instead the subgroup H of the σ that fix the
+   edges e_0 … e_{k−1}, for the least k that makes H small enough: everything above holds for any
+   group of such σ (lex-least in its H-orbit, counted |H| / |Stab_H Z| times), so the totals stay exact.
+   The test, incrementally: for the current prefix Z (rows < i fixed) each σ ≠ 1 not yet decided has
+   rows 0 … p−1 of σZ equal to those of Z, where (σZ)_r = σ(Z_{σ⁻¹(r)}).  Row p can be compared once
+   rows p and σ⁻¹(p) are fixed, i.e. at depth max(p, σ⁻¹(p)), so σ waits in the list for that depth
+   (symWE/symWP: σ and p; p = NE, all rows equal, waits at depth NE).  At depth i only the σ waiting
+   at i are compared for each candidate row S: σZ < Z cuts S, σZ > Z drops σ below S, and a σ that
+   still agrees moves to the list for a later depth.  At depth NE the waiting σ are exactly the
+   non-identity elements of Stab Z.  A node's lists are those its ancestors left (symBase records
+   their lengths on entry); what one S pushes is dropped before the next S. */
 function buildSymmetry() {
-  symN = 0; symG = 1; symW = 1;
+  symN = 0; symG = 1; symW = 1; symFix = 0;
+  var perms = null;
+  for (var k = 0; k < NE && !perms; k++) { perms = listAut(k); symFix = k; }   /* k = 0: all of G */
+  if (!perms || perms.length < 2) { symFix = 0; return; }
+  symG = perms.length;
+  var gens = perms.filter(function (q) { for (var e = 0; e < NE; e++) if (q[e] !== e) return true; return false; });
+  symN = gens.length;
+  symPerm = new Int8Array(symN * NE); symInv = new Int8Array(symN * NE);
+  for (var g = 0; g < symN; g++) for (var e2 = 0; e2 < NE; e2++) { symPerm[g * NE + e2] = gens[g][e2]; symInv[g * NE + gens[g][e2]] = e2; }
+  symWE = []; symWP = []; symBase = [];
+  for (var d = 0; d <= NE; d++) { symWE.push(new Int32Array(symN)); symWP.push(new Int8Array(symN)); symBase.push(new Int32Array(NE + 1)); }
+  symW0 = new Int32Array(NE + 1); symWL = new Int32Array(NE + 1);
+  for (var g2 = 0; g2 < symN; g2++) {              /* every σ starts at row 0, comparable at depth σ⁻¹(0) */
+    var wk = Math.max(0, symInv[g2 * NE]);
+    symWE[wk][symW0[wk]] = g2; symWP[wk][symW0[wk]] = 0; symW0[wk]++;
+  }
+}
+/* The edge permutations induced by the automorphisms of Γ that fix the edges e_0 … e_{k−1}: a subgroup
+   of G (all of G for k = 0).  null if there are more than SYM_MAX of them or the listing takes more
+   than SYM_STEPS steps. */
+var SYM_MAX = 50000, SYM_STEPS = 4000000;
+function listAut(k) {
   var perms = [], seen = new Set(), pi = new Int32Array(NV).fill(-1), piInv = new Int32Array(NV).fill(-1);
   var sig = new Int32Array(NE), used = new Uint8Array(NE), steps = 0, abort = false;
   function bind(a, x) {
@@ -1671,14 +1710,14 @@ function buildSymmetry() {
   function unbind(a, st) { if (st === 2) { piInv[pi[a]] = -1; pi[a] = -1; } }
   function go(e) {
     if (abort) return;
-    if (++steps > 300000) { abort = true; return; }
+    if (++steps > SYM_STEPS) { abort = true; return; }
     if (e === NE) {
       var key = sig.join(',');
-      if (!seen.has(key)) { seen.add(key); perms.push(Array.from(sig)); if (perms.length > 2000) abort = true; }
+      if (!seen.has(key)) { seen.add(key); perms.push(Array.from(sig)); if (perms.length > SYM_MAX) abort = true; }
       return;
     }
     var a = src[e], b = tgt[e];
-    for (var e2 = 0; e2 < NE; e2++) {
+    for (var e2 = e < k ? e : 0; e2 < (e < k ? e + 1 : NE); e2++) {
       if (used[e2] || (a === b) !== (src[e2] === tgt[e2])) continue;
       for (var o = 0; o < (a === b ? 1 : 2); o++) {
         var x = o ? tgt[e2] : src[e2], y = o ? src[e2] : tgt[e2];
@@ -1691,24 +1730,7 @@ function buildSymmetry() {
     }
   }
   go(0);
-  if (abort) return;                               /* too large to list: search without the reduction */
-  symG = perms.length;
-  var gens = perms.filter(function (q) { for (var e = 0; e < NE; e++) if (q[e] !== e) return true; return false; });
-  symN = gens.length;
-  symInv = []; symLo = []; symHi = [];
-  for (var k = 0; k < symN; k++) {
-    var q = gens[k], inv = new Int32Array(NE), lo = new Int32Array(256), hi = new Int32Array(256);
-    for (var e3 = 0; e3 < NE; e3++) inv[q[e3]] = e3;
-    for (var m = 0; m < 256; m++) for (var j = 0; j < 8; j++) if ((m >> j) & 1) {
-      if (j < NE) lo[m] |= 1 << q[j];
-      if (j + 8 < NE) hi[m] |= 1 << q[j + 8];
-    }
-    symInv.push(inv); symLo.push(lo); symHi.push(hi);
-  }
-  symAct = []; symPtr = []; symCnt = new Int32Array(NE + 1);
-  for (var d = 0; d <= NE; d++) { symAct.push(new Int32Array(symN)); symPtr.push(new Int32Array(symN)); }
-  for (var t = 0; t < symN; t++) { symAct[0][t] = t; symPtr[0][t] = 0; }
-  symCnt[0] = symN;
+  return abort ? null : perms;
 }
 
 /* ------------------------------------------------------------------ proved cases
@@ -2165,7 +2187,7 @@ function finish(passInfo) {
     example: ex, rank: R,
     tree: treeEdge.slice(), genOf: genOf.slice(),
     pass: passInfo,
-    stats: { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid, exactChecks: stats.exactChecks, symmetry: symN ? symG : 1 }
+    stats: { nodes: stats.nodes, leaves: stats.leaves, tt: stats.tt, valid: stats.valid, exactChecks: stats.exactChecks, symmetry: symN ? symG : 1, symFix: symN ? symFix : 0 }
   });
 }
 
@@ -2570,7 +2592,10 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
          'Totals over all passes: ' + m.stats.nodes.toLocaleString() + ' nodes, ' + m.stats.exactChecks.toLocaleString() +
          ' exact pruning certificates. Every prune is confirmed by exact integer arithmetic; λ* and the count of maps attaining it ' +
          'come from exact comparisons of Perron roots.' +
-         (m.stats.symmetry > 1 ? ' Symmetry: the automorphisms of the graph act on the edges as a group of order ' + m.stats.symmetry +
+         (m.stats.symmetry > 1 ? (m.stats.symFix
+            ? ' Symmetry: the automorphisms of the graph that fix e0 … e' + (m.stats.symFix - 1) + ' act on the edges as a group of order ' +
+              m.stats.symmetry + ' (all automorphisms together are too many to list)'
+            : ' Symmetry: the automorphisms of the graph act on the edges as a group of order ' + m.stats.symmetry) +
           '. The search keeps one 0/1 pattern per orbit and counts each map and matrix found with the size of its orbit, so the totals ' +
           'are exact (the node, leaf and map counts in this paragraph are for the reduced search).' : '') + '</p></details>';
     out.innerHTML = h;

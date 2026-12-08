@@ -2097,6 +2097,11 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     var rr = Math.min(W, H) * 0.32, th = -Math.PI / 2 + 2 * Math.PI * i / n;
     return { x: W / 2 + rr * Math.cos(th), y: H / 2 + rr * Math.sin(th) };
   }
+  function overlapping() {
+    for (var i = 0; i < verts.length; i++) for (var j = i + 1; j < verts.length; j++)
+      if (Math.hypot(verts[i].x - verts[j].x, verts[i].y - verts[j].y) < 30) return true;
+    return false;
+  }
   function relayout() { for (var i = 0; i < verts.length; i++) verts[i] = circlePos(i, verts.length); }
   function graphToText() { return edges.map(function (e) { return e[0] + '-' + e[1]; }).join(' '); }
   function parseText(s) {
@@ -2122,6 +2127,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
       if (old === 0) { verts = []; for (var i = 0; i < p.nv; i++) verts.push(null); relayout(); }
       else for (var j = old; j < p.nv; j++) verts.push(circlePos(j, p.nv));
     }
+    if (overlapping()) relayout();   /* a new vertex placed on an old one would hide it and its edges */
     selected = -1;
     draw(); updateInfo();
   }
@@ -2231,7 +2237,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     ev.stopPropagation(); ev.preventDefault();
     if (ev.button === 2) return;
     if (ev.shiftKey) { deleteVertex(i); return; }
-    drag = { i: i, start: svgPoint(ev), moved: false };
+    drag = { i: i, start: svgPoint(ev), moved: false, orig: verts[i] };
     svg.setPointerCapture(ev.pointerId);
   }
   svg.addEventListener('pointermove', function (ev) {
@@ -2245,7 +2251,11 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
   svg.addEventListener('pointerup', function (ev) {
     if (!drag) return;
     var d = drag; drag = null;
-    if (d.moved) return;
+    if (d.moved) {                 /* a vertex dropped onto another would hide it (and its edges): put it back */
+      for (var k = 0; k < verts.length; k++)
+        if (k !== d.i && Math.hypot(verts[k].x - verts[d.i].x, verts[k].y - verts[d.i].y) < 30) { verts[d.i] = d.orig; draw(); break; }
+      return;
+    }
     if (selected < 0) selected = d.i;
     else { edges.push([selected, d.i]); selected = -1; syncToText(); }
     draw();

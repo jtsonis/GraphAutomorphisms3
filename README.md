@@ -429,11 +429,17 @@ permutes M's rows and columns together.
   the λ < 1.15 pass about 83 million nodes instead of 67,000.)
 * **Incremental test.** Row p of σZ is σ applied to row σ⁻¹(p) of Z, so it can be compared with
   row p of Z once rows p and σ⁻¹(p) are both fixed, at depth max(p, σ⁻¹(p)). Each undecided σ waits
-  in a list for that depth (`symWE`, `symWP`), together with the first row p not yet compared.
+  in a list for that depth (`symWE`, `symWP`, `symWU`), together with the first row p not yet compared.
   * At depth i, only the σ waiting at i are compared, for each candidate row S. σZ < Z cuts S.
     σZ > Z drops σ for this subtree. A σ that still agrees moves to the list for a later depth.
   * The σ waiting at depth NE are exactly the non-identity elements of Stab Z.
   * So the cost per candidate is the number of σ that can actually be decided there, not |G|.
+  * **Quick drop.** Most σ waiting at depth i send row i to an earlier, fixed row p < i, and are
+    decided by comparing σ(S) with Z_p. If S contains an edge e with σ(e) above the top bit of Z_p,
+    then σ(S) > Z_p, so σ is dropped. When σ is pushed onto a list, the mask
+    U = σ⁻¹{positions above the top bit of Z_p} is stored with it (`symWU`, from the table
+    `symSuf`), and that case costs one test `S & U`. It changes no decision, only how fast it is
+    reached. On the 11-edge graph above it cut the λ < 1.15 pass from 2.1 s to 0.8 s.
 
 ### 7.10 Mod-2 homology test (leaf matrices)
 
@@ -625,11 +631,11 @@ arithmetic at run time.
 | 855–1050 | `threeScen`, `geExact3`, `threeAtoms`, `threeAtomsI`, `threeRowDead` |
 | 1051–1127 | `twoRowDead`, `mod2Independent` |
 | 1128–1294 | Progress, `propagate`, `parityPairs`, `realizeRow`/`dfsPath`, `isTT`, free groups and `stallingsFull` |
-| 1295–1469 | `rows` (Stage 1), `rowExcess` |
-| 1470–1588 | `weights`, `leaf`, `phis`, `combos`, `perronOf`, `onValid`, `setThresholdFromBest`, `setupGraph` |
-| 1589–1660 | `buildPairMasks` (pair masks, T-join table, parity ranges) |
-| 1661–1735 | `buildSymmetry`, `listAut` (symmetry, wait lists, subgroup fallback) |
-| 1736–1859 | Proved cases `theoremCase`/`tryTheorem`, special cases, `capList` |
-| 1860–1953 | `run`, passes, `probeSeed`, `seedPass`, `runPasses` |
-| 1954–2204 | Parallel search: `helperSetup`, `runChunk`, `runParallel`; `finish`; worker message handler |
-| 2206–end | Page script: graph editor, search control, rendering of results |
+| 1295–1476 | `rows` (Stage 1), `rowExcess` |
+| 1477–1595 | `weights`, `leaf`, `phis`, `combos`, `perronOf`, `onValid`, `setThresholdFromBest`, `setupGraph` |
+| 1596–1667 | `buildPairMasks` (pair masks, T-join table, parity ranges) |
+| 1668–1749 | `buildSymmetry`, `listAut` (symmetry, wait lists, subgroup fallback) |
+| 1750–1873 | Proved cases `theoremCase`/`tryTheorem`, special cases, `capList` |
+| 1874–1967 | `run`, passes, `probeSeed`, `seedPass`, `runPasses` |
+| 1968–2218 | Parallel search: `helperSetup`, `runChunk`, `runParallel`; `finish`; worker message handler |
+| 2220–end | Page script: graph editor, search control, rendering of results |

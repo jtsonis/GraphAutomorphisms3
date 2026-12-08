@@ -503,7 +503,7 @@ var t3wx = new Float64Array(32), t3x = new Float64Array(3), t3f = new Float64Arr
 var t3X = new Float64Array(33), t3tQ = new Float64Array(4 * 32), t3tE = new Float64Array(8 * 32), t3tN = new Float64Array(3 * 32), t3sl = new Int32Array(1024), t3so = new Int32Array(33);
 var popc, cycMask;               /* popcount of each support; F₂ cycle basis as edge bitmasks */
 var cwReach = new Int32Array(32), cwX = new Float64Array(32), cwY = new Float64Array(32), cwI = new Float64Array(32), cwIdx = new Int32Array(32);
-var symN = 0, symG = 1, symW = 1, symFix = 0, symPerm, symInv, symWE, symWP, symWL, symW0, symBase;   /* symmetry (buildSymmetry) */
+var symN = 0, symG = 1, symW = 1, symFix = 0, symPerm, symInv, symSuf, symWE, symWP, symWU, symWL, symW0, symBase;   /* symmetry (buildSymmetry) */
 var capAlg, best, bestVer, bestMaps, bestMats, bestExample, leafSt;
 var stats, lastPost, runStart, curCapLabel, charCache;
 var unitList = null, unitLen = 0, uCur = new Int32Array(18), uEnd = new Int32Array(18), supPos;   /* parallel search: */
@@ -1379,9 +1379,15 @@ function rows(i) {
     var T = S & mask, dec = ds[T] === nodeId ? dv[T] : 0;
     if (dec === 2) continue;                       /* cached: ρ ≥ c (exactly confirmed) */
     if (symN) {                                    /* lex-least in the G-orbit (see buildSymmetry) */
-      var sb = symBase[i], wE = symWE[i], wP = symWP[i], wn = symWL[i], bad = false;
+      var sb = symBase[i], wE = symWE[i], wP = symWP[i], wU = symWU[i], wn = symWL[i], bad = false;
+      if (i === 0) {                               /* the initial lists wait on row 0 = S (see the push below) */
+        var u0 = 32 - Math.clz32(S);
+        for (var d6 = 1; d6 <= NE; d6++) for (var t6 = 0; t6 < symW0[d6]; t6++)
+          symWU[d6][t6] = symSuf[symWE[d6][t6] * (NE + 1) + u0];
+      }
       for (var d7 = i + 1; d7 <= NE; d7++) symWL[d7] = sb[d7];   /* drop what the previous S pushed */
       for (var t = 0; t < wn; t++) {
+        if (S & wU[t]) continue;                   /* σ(S) has a bit above the top of Z_p, so (σZ)_p > Z_p */
         var gk = wE[t], r0 = wP[t], off = gk * NE, st = 0;
         while (r0 <= i) {
           var q0 = symInv[off + r0]; if (q0 > i) break;
@@ -1394,6 +1400,7 @@ function rows(i) {
         if (st === 0) {                            /* rows < r0 agree: wait until row r0 can be compared */
           var wk = r0 >= NE ? NE : Math.max(r0, symInv[off + r0]), ln = symWL[wk];
           symWE[wk][ln] = gk; symWP[wk][ln] = r0; symWL[wk] = ln + 1;
+          symWU[wk][ln] = r0 > i ? 0 : symSuf[gk * (NE + 1) + 32 - Math.clz32(r0 === i ? S : succm[r0])];
         }
       }
       if (bad) { stats.symCuts++; continue; }
@@ -1676,7 +1683,10 @@ function buildPairMasks() {
    at i are compared for each candidate row S: σZ < Z cuts S, σZ > Z drops σ below S, and a σ that
    still agrees moves to the list for a later depth.  At depth NE the waiting σ are exactly the
    non-identity elements of Stab Z.  A node's lists are those its ancestors left (symBase records
-   their lengths on entry); what one S pushes is dropped before the next S. */
+   their lengths on entry); what one S pushes is dropped before the next S.
+   Quick drop: a σ waiting at depth i with p < i compares σ(S) with the fixed row Z_p; if S has an edge
+   e with σ(e) above the top bit of Z_p then σ(S) > Z_p and σ drops out.  symWU stores, with each entry
+   whose row p is already fixed, U = σ⁻¹{top(Z_p)+1, …, NE−1} (symSuf), so that case is one test S & U. */
 function buildSymmetry() {
   symN = 0; symG = 1; symW = 1; symFix = 0;
   var perms = null;
@@ -1688,7 +1698,11 @@ function buildSymmetry() {
   symPerm = new Int8Array(symN * NE); symInv = new Int8Array(symN * NE);
   for (var g = 0; g < symN; g++) for (var e2 = 0; e2 < NE; e2++) { symPerm[g * NE + e2] = gens[g][e2]; symInv[g * NE + gens[g][e2]] = e2; }
   symWE = []; symWP = []; symBase = [];
-  for (var d = 0; d <= NE; d++) { symWE.push(new Int32Array(symN)); symWP.push(new Int8Array(symN)); symBase.push(new Int32Array(NE + 1)); }
+  symSuf = new Int32Array(symN * (NE + 1));       /* symSuf[g·(NE+1) + b] = σ⁻¹{b, b+1, …, NE−1} as a mask */
+  for (var g4 = 0; g4 < symN; g4++) for (var b4 = NE - 1; b4 >= 0; b4--)
+    symSuf[g4 * (NE + 1) + b4] = symSuf[g4 * (NE + 1) + b4 + 1] | (1 << symInv[g4 * NE + b4]);
+  symWU = [];
+  for (var d = 0; d <= NE; d++) { symWE.push(new Int32Array(symN)); symWP.push(new Int8Array(symN)); symWU.push(new Int32Array(symN)); symBase.push(new Int32Array(NE + 1)); }
   symW0 = new Int32Array(NE + 1); symWL = new Int32Array(NE + 1);
   for (var g2 = 0; g2 < symN; g2++) {              /* every σ starts at row 0, comparable at depth σ⁻¹(0) */
     var wk = Math.max(0, symInv[g2 * NE]);

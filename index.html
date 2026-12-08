@@ -120,7 +120,9 @@
        set containing φ(src e_i), φ(tgt e_i) for some vertex map φ; the parity of row i must make
        the odd-degree vertices of its counted multigraph exactly {φ(src)} Δ {φ(tgt)}; φ is a CSP
        kept arc-consistent.  Assigned rows must still reach an unassigned row (else M would be
-       reducible).  Entries start at 1 on the support and increase.  A partial matrix is entrywise
+       reducible).  Entries start at 1 on the support and increase.  The entry sum is at most
+       n − 1 + cⁿ (Ham–Song); a row whose support has the wrong odd-degree vertices needs some
+       entries ≥ 2 (a T-join), and that excess counts against this bound before entries are set.  A partial matrix is entrywise
        ≤ every completion and ρ is monotone, so a node is pruned when ρ(partial) ≥ c, where c is
        CAP, or (once a valid map of stretch β < CAP is known) a rational number slightly above β.
        "ρ(P) ≥ c" is decided EXACTLY: c·I − P is a nonsingular M-matrix (ρ(P) < c) iff all its
@@ -487,6 +489,7 @@ var rp, choice, cnt, curPath;
 var treeEdge, genOf, rootPath;
 var cq = { a: 0n, b: 1n, f: 0, aF: 0, bF: 1, small: true }; /* prune threshold c = a/b (exact), float values */
 var SMAX = 0, curSum = 0;        /* Ham–Song bound on the entry sum, and the entry sum of the current matrix */
+var tj = null, tjOk = false, oddM = null, exR = [], ancV = 0;   /* parity excess (see rowExcess) */
 var cqVer = 0;                   /* incremented whenever the threshold changes */
 var schurYs, schurXs, schurB = new Float64Array(1024);   /* schurYs[i]: the vector y at depth i; schurXs[i]: see schurCert */
 var schurWs, schurBVer = new Int32Array(33).fill(-1), schurBOk = new Uint8Array(33), childY = new Float64Array(32);   /* schurSetup, schurBorder, lastRowDead */
@@ -1404,10 +1407,11 @@ function rows(i) {
       if (isPruned) continue;
     }
     succm[i] = S;
-    if (notLast && curSum + popc[S] + Math.max(rest, anCandidate(i, S)) > SMAX) continue;
+    if (notLast && curSum + popc[S] + (ancV = Math.max(rest, anCandidate(i, S))) > SMAX) continue;
     if (i === NE - 2 && i > 0 && haveY && lastRowDead(i, S, y)) { stats.exactChecks++; stats.nodeCerts++; continue; }  /* uses anSrc */
     for (var u = 0; u < NV; u++) Pc[i * NV + u] = pm[S * NV + u];
     if (!propagateInc(i, domAt[i], domAt[i + 1])) continue;
+    if (tjOk && curSum + popc[S] + rowExcess(i, S) + (notLast ? ancV : 0) > SMAX) continue;   /* parity (see rowExcess) */
     for (var j = 0; j < NE; j++) Ai[j] = (S >> j) & 1;
     if (i + 2 < NE) anBorder(i);                  /* the child's closure (the last row needs only anSrc) */
     if (i + 1 < NE) { if (haveY) schurBorder(i, S); else schurBVer[i + 1] = -1; }   /* the child's Schur data */
@@ -1416,6 +1420,32 @@ function rows(i) {
     curSum -= popc[S];
   }
   for (var j2 = 0; j2 < NE; j2++) Ai[j2] = 0;   /* every exit from the loop ends here, so rows ≥ i stay zero */
+}
+/* Parity excess of rows 0..i (row i with support S), with the vertex domains domAt[i + 1].
+   Row r of M counts how often the path f(e_r), from u = φ(src e_r) to w = φ(tgt e_r), crosses each
+   edge, so in the multigraph with M[r][e] copies of e exactly the vertices of {u} Δ {w} have odd
+   degree.  The edges e ∈ S_r = supp(row r) with M[r][e] even form a set J whose odd-degree vertex
+   set is oddM[S_r] Δ {u} Δ {w}, and each has M[r][e] ≥ 2; so the row sum is ≥ |S_r| + tj[S_r, that
+   set].  The excess of row r is the least such tj over the pairs (u, w) the domains and Pc still
+   allow; every completion has entry sum ≥ curSum + Σ excess + (the bound for the rows below), and
+   the Ham–Song bound SMAX applies to it.  The excess of row r < i depends only on S_r and the domains
+   of its two ends, so it is copied from the parent's when those are unchanged. */
+function rowExcess(i, S) {
+  var tot = 0, dmA = domAt[i + 1], dmP = domAt[i], eP = exR[i], eC = exR[i + 1];
+  for (var r = 0; r <= i; r++) {
+    var dA = dmA[src[r]], dB = dmA[tgt[r]], mn;
+    if (r < i && dA === dmP[src[r]] && dB === dmP[tgt[r]]) mn = eP[r];
+    else {
+      var Sr = r === i ? S : succm[r], b = Sr << NV, o = oddM[Sr];
+      mn = 255;
+      for (var u = 0; u < NV; u++) if ((dA >> u) & 1) {
+        var W = Pc[r * NV + u] & dB;
+        for (var w = 0; w < NV; w++) if ((W >> w) & 1) { var t = tj[b + (o ^ (1 << u) ^ (1 << w))]; if (t < mn) mn = t; }
+      }
+    }
+    eC[r] = mn; tot += mn;
+  }
+  return tot;
 }
 function weights(k) {
   tick();
@@ -1556,6 +1586,19 @@ function buildPairMasks() {
     }
     if (any) supl.push(S);
   }
+  /* tj[(S << NV) | m] = least |J| over J ⊆ S whose odd-degree vertex set is m (255: none);
+     oddM[S] = odd-degree vertex set of S.  See rowExcess. */
+  tjOk = NE + NV <= 22;
+  if (tjOk) {
+    tj = new Uint8Array(1 << (NE + NV)); tj.fill(255, 1, 1 << NV);
+    for (var S3 = 1; S3 < (1 << NE); S3++) {
+      var e3 = 31 - Math.clz32(S3), p3 = (1 << src[e3]) ^ (1 << tgt[e3]), b0 = (S3 & ~(1 << e3)) << NV, b1 = S3 << NV;
+      for (var m3 = 0; m3 < (1 << NV); m3++) { var x0 = tj[b0 + m3], x1 = tj[b0 + (m3 ^ p3)] + 1; tj[b1 + m3] = x0 < x1 ? x0 : x1; }
+    }
+    oddM = new Int32Array(1 << NE);
+    for (var S4 = 1; S4 < (1 << NE); S4++) { var e4 = 31 - Math.clz32(S4); oddM[S4] = oddM[S4 & ~(1 << e4)] ^ (1 << src[e4]) ^ (1 << tgt[e4]); }
+  }
+  exR = []; for (var d6 = 0; d6 <= NE; d6++) exR.push(new Int32Array(NE));
   popc = new Int8Array(1 << NE);
   for (var S2 = 1; S2 < (1 << NE); S2++) popc[S2] = popc[S2 >> 1] + (S2 & 1);
   supl.sort(function (x, y) { return popc[x] - popc[y] || x - y; });

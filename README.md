@@ -610,6 +610,7 @@ Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`
 | `BestvinaHandel/Subdivision.lean` | Subdividing an edge at a point mapped to a vertex (Lemma 1.10): same outer class, homotopy equivalence, irreducibility and Perron root preserved, valences | not used (Bestvina–Handel, in progress) |
 | `BestvinaHandel/Collapse.lean` | Collapsing a non-loop edge: the collapsed graph, the collapse as a homotopy equivalence, the induced map and its transition matrix, connectivity, invariant forests | not used (Bestvina–Handel, in progress) |
 | `BestvinaHandel/Cleanup.lean` | Tightening, collapsing pretrivial edges, valence-one homotopies and invariant-forest collapses (`cleanup`), with the transition matrix bounded by a principal submatrix (for Lemmas 1.11, 1.15); clean representatives of irreducible classes are irreducible | not used (Bestvina–Handel, in progress) |
+| `BestvinaHandel/ValenceTwo.lean` | Valence-two homotopies (Lemma 1.13, `reduceValenceTwo`), the handshake lemma and the Euler bound \|E\| ≤ 3k | not used (Bestvina–Handel, in progress) |
 | `Preliminaries/TrainTrackTransition.lean` | `IsTrainTrackTransition`: matrices of irreducible expanding train-track maps | the matrix-level statement of the problem |
 | `Preliminaries/RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
 | `Proven Examples/RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |

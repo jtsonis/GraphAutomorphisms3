@@ -28,6 +28,9 @@ A transition matrix `A : Matrix ι ι ℕ` is called irreducible when its real c
 * `perronRoot_le_of_le_submatrix`, `perronRoot_lt_of_le_submatrix`: a matrix bounded by a principal
   submatrix of an irreducible `M` has a smaller Perron root, strictly unless it is that whole
   matrix (Bestvina–Handel, Remarks 1.6 and 1.12)
+* `perronRoot_eq_of_left_eigen`: a nonnegative nonzero left eigenvector computes the Perron root
+* `isIrreducible_lumpMatrix`, `perronRoot_lumpMatrix`: lumping rows that are constant along the
+  fibres of a map preserves irreducibility and the Perron root (Bestvina–Handel, Lemma 1.15)
 -/
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -345,3 +348,91 @@ theorem perronRoot_lt_of_le_submatrix {M : Matrix ι ι ℕ} {N : Matrix κ κ �
     exact ((step1 b).trans_lt ((step2 b).trans_lt this)).trans_eq (hcol _)
 
 end Submatrix
+
+/-! ### Lumping equal rows -/
+
+section Lump
+
+variable {κ : Type*} [Fintype κ] [DecidableEq κ]
+
+/-- The lumped matrix: rows are read off at a section `σ` of `π : ι → κ`, and columns in a fibre
+of `π` are added up. When the rows of `M` are constant along the fibres of `π`, this is the
+matrix of `M` acting on the quotient (Bestvina–Handel, the matrix `M₁` in Lemma 1.15). -/
+def lumpMatrix (M : Matrix ι ι ℕ) (π : ι → κ) (σ : κ → ι) : Matrix κ κ ℕ :=
+  fun x y => ∑ z ∈ Finset.univ.filter (fun z => π z = y), M (σ x) z
+
+omit [DecidableEq ι] [Fintype κ] in
+lemma le_lumpMatrix (M : Matrix ι ι ℕ) (π : ι → κ) (σ : κ → ι) (hrow : ∀ i, M i = M (σ (π i)))
+    (i z : ι) : M i z ≤ lumpMatrix M π σ (π i) (π z) := by
+  rw [hrow i]
+  exact Finset.single_le_sum (f := fun z => M (σ (π i)) z) (fun _ _ => Nat.zero_le _)
+    (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
+
+/-- Lumping rows that are constant along the fibres preserves irreducibility. -/
+theorem isIrreducible_lumpMatrix {M : Matrix ι ι ℕ} (hM : (M.map (Nat.cast : ℕ → ℝ)).IsIrreducible)
+    (π : ι → κ) (σ : κ → ι) (hσ : ∀ x, π (σ x) = x) (hrow : ∀ i, M i = M (σ (π i))) :
+    ((lumpMatrix M π σ).map (Nat.cast : ℕ → ℝ)).IsIrreducible := by
+  rw [isIrreducible_nat_iff_transGen] at hM ⊢
+  intro x y
+  have := Relation.TransGen.lift (p := fun a b => 0 < lumpMatrix M π σ a b) π
+    (fun a b hab => lt_of_lt_of_le hab (le_lumpMatrix M π σ hrow a b)) _ _ (hM (σ x) (σ y))
+  simpa [Function.onFun, hσ] using this
+
+/-- A nonnegative nonzero left eigenvector computes the Perron root. -/
+theorem perronRoot_eq_of_left_eigen [Nonempty ι] (A : Matrix ι ι ℕ)
+    (hA : (A.map (Nat.cast : ℕ → ℝ)).IsIrreducible) (u : ι → ℝ) (μ : ℝ) (hu : ∀ i, 0 ≤ u i)
+    (hu0 : u ≠ 0) (h : ∀ j, ∑ i, u i * A i j = μ * u j) : perronRoot A hA = μ := by
+  obtain ⟨v, -, -, hv, -, hAv, -⟩ := perronRoot_spec A hA
+  have huv : 0 < ∑ j, u j * v j := by
+    obtain ⟨j, hj⟩ := Function.ne_iff.mp hu0
+    exact Finset.sum_pos' (fun i _ => mul_nonneg (hu i) (hv i).le)
+      ⟨j, Finset.mem_univ _, mul_pos (lt_of_le_of_ne (hu j) (Ne.symm hj)) (hv j)⟩
+  have key : ∑ j, (∑ i, u i * A i j) * v j = perronRoot A hA * ∑ j, u j * v j := by
+    have hrow : ∀ i, ∑ j, (A i j : ℝ) * v j = perronRoot A hA * v i := fun i => by
+      simpa [Matrix.mulVec, dotProduct] using congrFun hAv i
+    simp_rw [Finset.sum_mul, mul_assoc]
+    rw [Finset.sum_comm]
+    simp_rw [← Finset.mul_sum, hrow, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  simp_rw [h, mul_assoc, ← Finset.mul_sum] at key
+  exact (mul_right_cancel₀ huv.ne' key).symm
+
+/-- Lumping rows that are constant along the fibres preserves the Perron root. -/
+theorem perronRoot_lumpMatrix [Nonempty ι] [Nonempty κ] {M : Matrix ι ι ℕ}
+    (hM : (M.map (Nat.cast : ℕ → ℝ)).IsIrreducible) (π : ι → κ) (σ : κ → ι)
+    (hrow : ∀ i, M i = M (σ (π i)))
+    (hN : ((lumpMatrix M π σ).map (Nat.cast : ℕ → ℝ)).IsIrreducible) :
+    perronRoot (lumpMatrix M π σ) hN = perronRoot M hM := by
+  obtain ⟨-, w, -, -, hw, -, hMw, -⟩ := perronRoot_spec M hM
+  have hcol : ∀ j, ∑ i, w i * M i j = perronRoot M hM * w j := fun j => by
+    have := congrFun hMw j
+    simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Matrix.map_apply,
+      Pi.smul_apply, smul_eq_mul] at this
+    rw [← this]; exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+  set v : κ → ℝ := fun y => ∑ i ∈ Finset.univ.filter (fun i => π i = y), w i with hv
+  refine perronRoot_eq_of_left_eigen _ hN v _ (fun y => Finset.sum_nonneg fun i _ => (hw i).le)
+    (fun h0 => ?_) fun y => ?_
+  · obtain i : ι := Classical.arbitrary _
+    have h1 := congrFun h0 (π i)
+    have : 0 < v (π i) := Finset.sum_pos' (fun j _ => (hw j).le)
+      ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩, hw i⟩
+    simp only [Pi.zero_apply] at h1
+    linarith
+  calc ∑ x, v x * (lumpMatrix M π σ x y : ℝ)
+      = ∑ x, ∑ i ∈ Finset.univ.filter (fun i => π i = x),
+          w i * ∑ z ∈ Finset.univ.filter (fun z => π z = y), (M i z : ℝ) := by
+        refine Finset.sum_congr rfl fun x _ => ?_
+        rw [hv, Finset.sum_mul]
+        refine Finset.sum_congr rfl fun i hi => ?_
+        rw [(Finset.mem_filter.mp hi).2.symm, lumpMatrix, hrow i]
+        push_cast
+        rfl
+    _ = ∑ i, w i * ∑ z ∈ Finset.univ.filter (fun z => π z = y), (M i z : ℝ) :=
+        Finset.sum_fiberwise _ _ _
+    _ = ∑ z ∈ Finset.univ.filter (fun z => π z = y), ∑ i, w i * (M i z : ℝ) := by
+        simp_rw [Finset.mul_sum]; exact Finset.sum_comm
+    _ = perronRoot M hM * v y := by
+        rw [hv, Finset.mul_sum]
+        exact Finset.sum_congr rfl fun z _ => hcol z
+
+end Lump

@@ -612,6 +612,7 @@ Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`
 | `BestvinaHandel/Cleanup.lean` | Tightening, collapsing pretrivial edges, valence-one homotopies and invariant-forest collapses (`cleanup`), with the transition matrix bounded by a principal submatrix (for Lemmas 1.11, 1.15); clean representatives of irreducible classes are irreducible | not used (Bestvina–Handel, in progress) |
 | `BestvinaHandel/ValenceTwo.lean` | Valence-two homotopies (Lemma 1.13, `reduceValenceTwo`), the handshake lemma and the Euler bound \|E\| ≤ 3k | not used (Bestvina–Handel, in progress) |
 | `BestvinaHandel/Descent.lean` | The descent on the Perron root: finitely many Perron roots of clean representatives with valences ≥ 3, a minimal one, and train tracks when the Perron root is at most one (`exists_trainTrack_of_improve`) | not used (Bestvina–Handel, in progress) |
+| `BestvinaHandel/Fold.lean` | Folding two edges with equal images (Lemma 1.15) as a slide followed by a collapse: the folded map is clean with the same Perron root, or a cleanup lowers it (`fold_clean_or_lt`) | not used (Bestvina–Handel, in progress) |
 | `Preliminaries/TrainTrackTransition.lean` | `IsTrainTrackTransition`: matrices of irreducible expanding train-track maps | the matrix-level statement of the problem |
 | `Preliminaries/RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
 | `Proven Examples/RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |

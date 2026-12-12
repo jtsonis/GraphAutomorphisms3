@@ -24,7 +24,7 @@ globs = ["Preliminaries.+"]
 
 [[lean_lib]]
 name = "ProvenExamples"
-roots = ["«Proven Examples».RoseTheorem", "«Proven Examples».OnionTheorem", "«Proven Examples».Tetrahedron"]
+roots = ["«Proven Examples».RoseTheorem", "«Proven Examples».OnionTheorem", "«Proven Examples».Tetrahedron", "«Proven Examples».Bouquet"]
 
 [[lean_lib]]
 name = "BestvinaHandel"

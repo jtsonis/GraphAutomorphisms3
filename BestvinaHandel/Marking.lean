@@ -75,6 +75,18 @@ theorem trans {f : PathMap G G} {f' : PathMap G' G'} {f'' : PathMap G'' G''}
     ((homotopic_comp_assoc ρ f' τ).symm.trans ((hc₂.comp_right τ).trans
       (homotopic_comp_assoc f'' ρ τ))))
 
+/-- The outer class of a homotopy equivalence consists of homotopy equivalences. -/
+theorem isHomotopyEquiv {f : PathMap G G} {f' : PathMap G' G'} (h : SameOuterClass f f')
+    (hf : f.IsHomotopyEquiv) : f'.IsHomotopyEquiv := by
+  obtain ⟨τ, hτ, hc⟩ := h
+  obtain ⟨σ, hστ, hτσ⟩ := hτ
+  have hE : ((τ.comp f).comp σ).IsHomotopyEquiv :=
+    IsHomotopyEquiv.comp (IsHomotopyEquiv.symm hστ hτσ)
+      (IsHomotopyEquiv.comp hf ⟨σ, hστ, hτσ⟩)
+  -- `(τ f) σ ≃ (f' τ) σ ≃ f' (τ σ) ≃ f'`
+  exact IsHomotopyEquiv.of_homotopic hE ((hc.comp_right σ).trans
+    ((homotopic_comp_assoc f' τ σ).trans ((hτσ.comp_left f').trans (homotopic_comp_id f'))))
+
 end SameOuterClass
 
 end PathMap

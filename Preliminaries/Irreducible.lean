@@ -18,6 +18,7 @@ A transition matrix `A : Matrix ι ι ℕ` is called irreducible when its real c
 
 * `isIrreducible_nat_iff`: irreducibility of the real cast is the walk condition
   `∀ i j, ∃ k > 0, 0 < (A ^ k) i j` on the `ℕ`-matrix itself
+* `isIrreducible_nat_iff_transGen`: irreducibility is strong connectivity of the digraph of `A`
 * `perronRoot_spec`, `perronRoot_unique`, `perronRoot_congr`
 * `perronRoot_mono`: `M₁ ≤ M₂` entrywise implies `perronRoot M₁ ≤ perronRoot M₂`
 -/
@@ -49,6 +50,28 @@ lemma isIrreducible_nat_iff (A : Matrix ι ι ℕ) :
     (A.map (Nat.cast : ℕ → ℝ)).IsIrreducible ↔ ∀ i j, ∃ k > 0, 0 < (A ^ k) i j := by
   rw [Matrix.isIrreducible_iff_exists_pow_pos (map_cast_nonneg A)]
   simp only [map_cast_pow, Matrix.map_apply, Nat.cast_pos]
+
+/-- Irreducibility is strong connectivity of the digraph with an arrow `i → j` when `0 < A i j`. -/
+lemma isIrreducible_nat_iff_transGen (A : Matrix ι ι ℕ) :
+    (A.map (Nat.cast : ℕ → ℝ)).IsIrreducible ↔
+      ∀ i j, Relation.TransGen (fun a b => 0 < A a b) i j := by
+  rw [isIrreducible_nat_iff]
+  constructor
+  · intro h i j
+    obtain ⟨k, hk, hpos⟩ := h i j
+    induction k, (hk : 1 ≤ k) using Nat.le_induction generalizing j with
+    | base => exact Relation.TransGen.single (by simpa using hpos)
+    | succ k hk ih =>
+      rw [pow_succ, Matrix.mul_apply] at hpos
+      obtain ⟨r, -, hr⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
+      exact (ih r (Nat.pos_of_ne_zero (left_ne_zero_of_mul hr))).tail
+        (Nat.pos_of_ne_zero (right_ne_zero_of_mul hr))
+  · intro h i j
+    induction h i j with
+    | single hab => exact ⟨1, one_pos, by simpa using hab⟩
+    | tail _ hbc ih =>
+      obtain ⟨k, hk, hpos⟩ := ih
+      exact ⟨k + 1, Nat.succ_pos k, pos_pow_add A hpos (by simpa using hbc)⟩
 
 /-! ## The Perron root -/
 

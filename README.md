@@ -601,12 +601,13 @@ Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`
 | File | Contents | Used by the page |
 |---|---|---|
 | `Preliminaries/PerronFrobenius.lean` | Perron–Frobenius for irreducible real matrices (`perron_frobenius`, `perron_frobenius_nat`), eigenvector uniqueness, and monotonicity of the Perron root `perronRootReal_mono` | background for §7.6 |
-| `Preliminaries/Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `perronRoot_mono` | background for §7.6 |
+| `Preliminaries/Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `isIrreducible_nat_iff_transGen` (strong connectivity), `perronRoot_mono` | background for §7.6 |
 | `Preliminaries/HamSongLemma.lean` | **`Ham_Song`**: \|M\| − (n − 1) ≤ ρ(M)ⁿ for irreducible ℕ-matrices | **SMAX** (§7.1), probes (§12) |
 | `Preliminaries/TrainTrack.lean` | Graphs, edge paths, graph maps, transition and signed matrices, train tracks, homotopy equivalences; `card_succ_le_entrySum` (entry sum ≥ n + 1); `GraphMap.cycles_bijOn` (bijection on cycle space) | entry sum > NE (§7.1), mod-2 test (§7.10) |
 | `Preliminaries/PerronFinite.lean` | Finitely many Perron roots below any bound for irreducible ℕ-matrices of a given size (`finite_perronRoots_card`) | not used (Bestvina–Handel groundwork) |
 | `Preliminaries/GraphHomotopy.lean` | Maps between graphs (`PathMap`), homotopy of maps, homotopy equivalences; `GraphMap.graphToPathHomotopyEquiv` | not used (Bestvina–Handel groundwork) |
 | `BestvinaHandel/Marking.lean` | Same outer class via a change of marking (`PathMap.SameOuterClass`), valence, forests, invariant subgraphs, irreducible outer classes (`PathMap.IsIrreducibleClass`) | not used (Bestvina–Handel, in progress) |
+| `BestvinaHandel/Subdivision.lean` | Subdividing an edge at a point mapped to a vertex (Lemma 1.10): same outer class, homotopy equivalence, irreducibility and Perron root preserved, valences | not used (Bestvina–Handel, in progress) |
 | `Preliminaries/TrainTrackTransition.lean` | `IsTrainTrackTransition`: matrices of irreducible expanding train-track maps | the matrix-level statement of the problem |
 | `Preliminaries/RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
 | `Proven Examples/RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |

@@ -1,7 +1,7 @@
 name = "PerronFrobenius"
 version = "0.1.0"
 keywords = ["math"]
-defaultTargets = ["PerronFrobenius"]
+defaultTargets = ["Preliminaries", "ProvenExamples"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
@@ -19,8 +19,9 @@ scope = "leanprover-community"
 rev = "v4.36.0"
 
 [[lean_lib]]
-name = "PerronFrobenius"
-roots = ["PerronFrobenius", "Irreducible", 
-"HamSongLemma", "RoseTheorem", 
-"RootsAndPolynomials", "TrainTrack", 
-"TrainTrackTransition", "OnionTheorem", "Tetrahedron", "PerronFinite", "GraphHomotopy"]
+name = "Preliminaries"
+globs = ["Preliminaries.+"]
+
+[[lean_lib]]
+name = "ProvenExamples"
+roots = ["«Proven Examples».RoseTheorem", "«Proven Examples».OnionTheorem", "«Proven Examples».Tetrahedron"]

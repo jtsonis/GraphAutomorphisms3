@@ -1,9 +1,9 @@
-import PerronFrobenius
-import HamSongLemma
-import Irreducible
-import TrainTrack
-import TrainTrackTransition
-import RootsAndPolynomials
+import Preliminaries.PerronFrobenius
+import Preliminaries.HamSongLemma
+import Preliminaries.Irreducible
+import Preliminaries.TrainTrack
+import Preliminaries.TrainTrackTransition
+import Preliminaries.RootsAndPolynomials
 
 open Matrix
 

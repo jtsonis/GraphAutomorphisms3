@@ -166,9 +166,9 @@ recognised for up to 30 edges and 30 vertices.
 
 | Graph | λ\* | Lean file |
 |---|---|---|
-| n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `RoseTheorem.lean` |
-| n-onion (2 vertices, n ≥ 3 edges joining them, no loops) | largest root of xⁿ − 2x − 1 | `OnionTheorem.lean` |
-| K₄ (4 vertices, 6 edges, any labelling and orientation) | plastic number, root of x³ − x − 1 | `Tetrahedron.lean` |
+| n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `Proven Examples/RoseTheorem.lean` |
+| n-onion (2 vertices, n ≥ 3 edges joining them, no loops) | largest root of xⁿ − 2x − 1 | `Proven Examples/OnionTheorem.lean` |
+| K₄ (4 vertices, 6 edges, any labelling and orientation) | plastic number, root of x³ − x − 1 | `Proven Examples/Tetrahedron.lean` |
 
 For these, `tryTheorem` takes the minimizing map from the Lean file (rose: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₀e₁;
 onion: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₁ē₀e₁; K₄: the map `tetEmap` of `Tetrahedron.lean`). It transports the map to
@@ -600,15 +600,17 @@ Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`
 
 | File | Contents | Used by the page |
 |---|---|---|
-| `PerronFrobenius.lean` | Perron–Frobenius for irreducible real matrices (`perron_frobenius`, `perron_frobenius_nat`), eigenvector uniqueness, and monotonicity of the Perron root `perronRootReal_mono` | background for §7.6 |
-| `Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `perronRoot_mono` | background for §7.6 |
-| `HamSongLemma.lean` | **`Ham_Song`**: \|M\| − (n − 1) ≤ ρ(M)ⁿ for irreducible ℕ-matrices | **SMAX** (§7.1), probes (§12) |
-| `TrainTrack.lean` | Graphs, edge paths, graph maps, transition and signed matrices, train tracks, homotopy equivalences; `card_succ_le_entrySum` (entry sum ≥ n + 1); `GraphMap.cycles_bijOn` (bijection on cycle space) | entry sum > NE (§7.1), mod-2 test (§7.10) |
-| `TrainTrackTransition.lean` | `IsTrainTrackTransition`: matrices of irreducible expanding train-track maps | the matrix-level statement of the problem |
-| `RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
-| `RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |
-| `OnionTheorem.lean` | n-onion (n ≥ 3): λ\* = largest root of xⁿ − 2x − 1 (`onion_theorem`, `onion_min_stretchFactor`) | proved case (§4) |
-| `Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above; `le_perronRoot_of_le_mulVec` (Collatz–Wielandt) | proved case (§4), certificate principle (§7.6) |
+| `Preliminaries/PerronFrobenius.lean` | Perron–Frobenius for irreducible real matrices (`perron_frobenius`, `perron_frobenius_nat`), eigenvector uniqueness, and monotonicity of the Perron root `perronRootReal_mono` | background for §7.6 |
+| `Preliminaries/Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `perronRoot_mono` | background for §7.6 |
+| `Preliminaries/HamSongLemma.lean` | **`Ham_Song`**: \|M\| − (n − 1) ≤ ρ(M)ⁿ for irreducible ℕ-matrices | **SMAX** (§7.1), probes (§12) |
+| `Preliminaries/TrainTrack.lean` | Graphs, edge paths, graph maps, transition and signed matrices, train tracks, homotopy equivalences; `card_succ_le_entrySum` (entry sum ≥ n + 1); `GraphMap.cycles_bijOn` (bijection on cycle space) | entry sum > NE (§7.1), mod-2 test (§7.10) |
+| `Preliminaries/PerronFinite.lean` | Finitely many Perron roots below any bound for irreducible ℕ-matrices of a given size (`finite_perronRoots_card`) | not used (Bestvina–Handel groundwork) |
+| `Preliminaries/GraphHomotopy.lean` | Maps between graphs (`PathMap`), homotopy of maps, homotopy equivalences; `GraphMap.graphToPathHomotopyEquiv` | not used (Bestvina–Handel groundwork) |
+| `Preliminaries/TrainTrackTransition.lean` | `IsTrainTrackTransition`: matrices of irreducible expanding train-track maps | the matrix-level statement of the problem |
+| `Preliminaries/RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
+| `Proven Examples/RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |
+| `Proven Examples/OnionTheorem.lean` | n-onion (n ≥ 3): λ\* = largest root of xⁿ − 2x − 1 (`onion_theorem`, `onion_min_stretchFactor`) | proved case (§4) |
+| `Proven Examples/Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above; `le_perronRoot_of_le_mulVec` (Collatz–Wielandt) | proved case (§4), certificate principle (§7.6) |
 
 **What is and is not formalised.** The Lean files prove the matrix inequalities (Ham–Song,
 Perron–Frobenius, monotonicity, Collatz–Wielandt lower bounds) and the three closed-form results.

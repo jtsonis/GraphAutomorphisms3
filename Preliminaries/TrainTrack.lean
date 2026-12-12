@@ -1,4 +1,4 @@
-import HamSongLemma
+import Preliminaries.HamSongLemma
 import Mathlib.GroupTheory.FreeGroup.Reduce
 
 open Matrix

@@ -1,4 +1,4 @@
-import Irreducible
+import Preliminaries.Irreducible
 
 open Matrix
 

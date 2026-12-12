@@ -1763,7 +1763,7 @@ function theoremCase(g) {
     var pr = [];
     for (e = 0; e < n; e++) pr.push(e + 1 < n ? [2 * (e + 1)] : [0, 2]);   /* eᵢ ↦ eᵢ₊₁, eₙ₋₁ ↦ e₀ e₁ */
     var polyR = [-1n, -1n]; for (e = 2; e < n; e++) polyR.push(0n); polyR.push(1n);
-    return { file: 'RoseTheorem.lean', family: n + '-rose', poly: polyR,
+    return { file: 'RoseTheorem.lean', path: 'Proven%20Examples/RoseTheorem.lean', family: n + '-rose', poly: polyR,
              phi: [0], paths: pr, sigma: [0], tau: id, flip: zero };
   }
   var noLoops = true; for (e = 0; e < n; e++) if (g.src[e] === g.tgt[e]) noLoops = false;
@@ -1771,7 +1771,7 @@ function theoremCase(g) {
     var po = [], fl = [];
     for (e = 0; e < n; e++) { po.push(e + 1 < n ? [2 * (e + 1)] : [2, 1, 2]); fl.push(g.src[e] === 0 ? 0 : 1); } /* eₙ₋₁ ↦ e₁ ē₀ e₁ */
     var polyO = [-1n, -2n]; for (e = 2; e < n; e++) polyO.push(0n); polyO.push(1n);
-    return { file: 'OnionTheorem.lean', family: n + '-onion', poly: polyO,
+    return { file: 'OnionTheorem.lean', path: 'Proven%20Examples/OnionTheorem.lean', family: n + '-onion', poly: polyO,
              phi: [0, 1], paths: po, sigma: [0, 1], tau: id, flip: fl };
   }
   if (g.nv === 4 && n === 6 && noLoops) {
@@ -1782,7 +1782,7 @@ function theoremCase(g) {
       if (found < 0) return null;                                    /* not K₄ */
       used[found] = true; tau.push(found); flip.push(g.src[found] === ls[le] ? 0 : 1);
     }
-    return { file: 'Tetrahedron.lean', family: 'K₄', poly: [-1n, -1n, 0n, 1n],
+    return { file: 'Tetrahedron.lean', path: 'Proven%20Examples/Tetrahedron.lean', family: 'K₄', poly: [-1n, -1n, 0n, 1n],
              phi: [1, 2, 0, 3], paths: [[2], [4], [7, 8], [8], [10], [8, 1]],
              sigma: [0, 1, 2, 3], tau: tau, flip: flip };
   }
@@ -2555,7 +2555,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     var ex = m.example, n = g.src.length;
     var h = '';
     if (m.kind === 'theorem') {
-      h += '<div class="proofbox">Proof in <a href="https://github.com/jtsonis/GraphAutomorphisms3/blob/main/' + m.file +
+      h += '<div class="proofbox">Proof in <a href="https://github.com/jtsonis/GraphAutomorphisms3/blob/main/' + m.path +
            '" target="_blank" rel="noopener">' + m.file + '</a> on GitHub.</div>';
     }
     h += '<p class="big">λ* ≈ ' + m.lambdaDecimal + '</p>';

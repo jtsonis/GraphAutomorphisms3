@@ -84,7 +84,7 @@ structure IsValenceTwoAt (G : Graph) (v : G.V) (a b : G.E) : Prop where
   touch_b : G.src b = v ∨ G.tgt b = v
   not_loop_a : ¬(G.src a = v ∧ G.tgt a = v)
   not_loop_b : ¬(G.src b = v ∧ G.tgt b = v)
-  only : ∀ x : G.E, (G.src x = v ∨ G.tgt x = v) → x = a ∨ x = b
+  no_other : ∀ x : G.E, (G.src x = v ∨ G.tgt x = v) → x = a ∨ x = b
 
 lemma touch_letter_iff {v : G.V} (x : G.Letter) :
     (G.start x = v ∨ G.finish x = v) ↔ (G.src x.1 = v ∨ G.tgt x.1 = v) := by
@@ -118,7 +118,7 @@ variable {v : G.V} {a b : G.E} (h : G.IsValenceTwoAt v a b)
 include h
 
 lemma edge_of_touch {x : G.Letter} (hx : G.start x = v ∨ G.finish x = v) : x.1 = a ∨ x.1 = b :=
-  h.only x.1 ((touch_letter_iff x).mp hx)
+  h.no_other x.1 ((touch_letter_iff x).mp hx)
 
 lemma touch_of_edge {x : G.Letter} (hx : x.1 = a ∨ x.1 = b) : G.start x = v ∨ G.finish x = v := by
   rw [touch_letter_iff]

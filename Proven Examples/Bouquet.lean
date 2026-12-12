@@ -1,4 +1,5 @@
 import BestvinaHandel.Existence
+import BestvinaHandel.ValenceTwoWeights
 import «Proven Examples».RoseTheorem
 import «Proven Examples».OnionTheorem
 
@@ -39,7 +40,7 @@ root `1.0850702…` of `x^9 - x - 1`. This agrees with the computer search for `
 Let `u` be the left Perron eigenvector of a valid matrix `M`, with Perron root `ρ`.
 * `stem_weights_eq` : `u` gives the two stems the same weight. The rows of every power `M^k`
   cross the two stems equally often up to `2` (field `balanced`), while `u M^k = ρ^k u` and
-  `ρ > 1`.
+  `ρ > 1` (`left_eigen_eq_of_bounded_diff`).
 * `collapse` : collapse the stem `inr 1` (a valence-two homotopy, Bestvina–Handel Lemma 1.13).
   The result is an `(n + 1) × (n + 1)` matrix on the rose of rank `n + 1`, and `u`, restricted,
   is a positive left eigenvector of it for `ρ` (`collapse_left_eigen`). The abelianization
@@ -58,7 +59,8 @@ false without it: for `n = 1` the matrix with rows `(0, 1, 1)`, `(0, 0, 2)`, `(1
 golden ratio. It is not a transition matrix of a train track map: `inr 0` would map to a path
 crossing `inr 1` twice and nothing else, which backtracks. The field `balanced` holds for every
 train track map (`bouquet_isValid_of_irreducibleTrainTrack`): in a reduced path every visit to
-the vertex `1` enters by one stem and leaves by the other (`abs_stemDiff_le_two`).
+the vertex `1` enters by one stem and leaves by the other
+(`TrainTrack.Graph.IsValenceTwoAt.abs_crossDiff_le_two`).
 -/
 
 namespace Bouquet
@@ -199,18 +201,6 @@ section Paths
 
 variable {n : ℕ}
 
-/-- The number of `0-1` edge `inr 0` letters minus the number of `inr 1` letters. -/
-def stemDiff (l : List (bouquet n).Letter) : ℤ :=
-  (l.countP (fun a => a.1 = Sum.inr 0) : ℤ) - l.countP (fun a => a.1 = Sum.inr 1)
-
-@[simp] lemma stemDiff_nil : stemDiff ([] : List (bouquet n).Letter) = 0 := by simp [stemDiff]
-
-lemma stemDiff_cons (a : (bouquet n).Letter) (l : List (bouquet n).Letter) :
-    stemDiff (a :: l) = stemDiff l +
-      ((if a.1 = Sum.inr 0 then 1 else 0) - (if a.1 = Sum.inr 1 then 1 else 0)) := by
-  simp only [stemDiff, List.countP_cons, decide_eq_true_eq]
-  split_ifs <;> push_cast <;> ring
-
 lemma start_inl (x : Fin n) (b : Bool) : (bouquet n).start (Sum.inl x, b) = false := by
   cases b <;> rfl
 lemma finish_inl (x : Fin n) (b : Bool) : (bouquet n).finish (Sum.inl x, b) = false := by
@@ -219,58 +209,6 @@ lemma start_inr (j : Fin 2) (b : Bool) : (bouquet n).start (Sum.inr j, b) = !b :
   cases b <;> rfl
 lemma finish_inr (j : Fin 2) (b : Bool) : (bouquet n).finish (Sum.inr j, b) = b := by
   cases b <;> rfl
-
-/-- A reduced path starting at `0` crosses the two `0-1` edges equally often, up to one. -/
-lemma abs_stemDiff_le_one : ∀ (N : ℕ) (l : List (bouquet n).Letter) (w : Bool), l.length ≤ N →
-    (bouquet n).IsPath false w l → FreeGroup.IsReduced l → |stemDiff l| ≤ 1
-  | _, [], _, _, _, _ => by simp
-  | 0, _ :: _, _, hl, _, _ => by simp at hl
-  | N + 1, a :: l, w, hl, hp, hr => by
-    obtain ⟨hs, hp'⟩ := hp
-    rcases a with ⟨x | j, b⟩
-    · rw [finish_inl] at hp'
-      have := abs_stemDiff_le_one N l w (by simp at hl; omega) hp' hr.tail
-      rw [stemDiff_cons]; simpa using this
-    · rw [start_inr] at hs
-      cases b
-      · simp at hs
-      · rw [finish_inr] at hp'
-        cases l with
-        | nil => rw [stemDiff_cons]; fin_cases j <;> simp
-        | cons c l' =>
-          obtain ⟨hs2, hp2⟩ := hp'
-          rcases c with ⟨y | k, b2⟩
-          · rw [start_inl] at hs2; simp at hs2
-          · rw [start_inr] at hs2
-            cases b2
-            · rw [finish_inr] at hp2
-              have hjk : j ≠ k := by
-                rintro rfl
-                have := List.rel_of_isChain_cons_cons hr
-                simp at this
-              have := abs_stemDiff_le_one N l' w (by simp at hl; omega) hp2 hr.tail.tail
-              rw [stemDiff_cons, stemDiff_cons]
-              fin_cases j <;> fin_cases k <;> simp_all
-            · simp at hs2
-
-/-- A reduced path crosses the two `0-1` edges equally often, up to two. -/
-lemma abs_stemDiff_le_two {u w : Bool} {l : List (bouquet n).Letter}
-    (hp : (bouquet n).IsPath u w l) (hr : FreeGroup.IsReduced l) : |stemDiff l| ≤ 2 := by
-  cases u
-  · exact (abs_stemDiff_le_one _ l w le_rfl hp hr).trans (by norm_num)
-  · cases l with
-    | nil => simp
-    | cons a l =>
-      obtain ⟨hs, hp'⟩ := hp
-      rcases a with ⟨x | j, b⟩
-      · rw [start_inl] at hs; simp at hs
-      · rw [start_inr] at hs
-        cases b
-        · rw [finish_inr] at hp'
-          have := abs_stemDiff_le_one _ l w le_rfl hp' hr.tail
-          rw [stemDiff_cons]
-          fin_cases j <;> simp <;> rw [abs_le] at this ⊢ <;> constructor <;> linarith [this.1, this.2]
-        · simp at hs
 
 /-- Parity of the number of `0-1` letters of a path. -/
 lemma stem_parity_of_isPath : ∀ {u w : Bool} {l : List (bouquet n).Letter},
@@ -291,40 +229,19 @@ lemma stem_parity_of_isPath : ∀ {u w : Bool} {l : List (bouquet n).Letter},
       simp only [List.countP_cons, decide_eq_true_eq]
       fin_cases j <;> cases b <;> cases w <;> simp at ih ⊢ <;> omega
 
+/-- The vertex `1` has valence two, with ends on the two stems. -/
+lemma isValenceTwoAt_one : (bouquet n).IsValenceTwoAt true (Sum.inr 0) (Sum.inr 1) where
+  ne := by simp
+  touch_a := Or.inr rfl
+  touch_b := Or.inr rfl
+  not_loop_a := by simp
+  not_loop_b := by simp
+  no_other := by
+    rintro (i | j) hx
+    · simp at hx
+    · fin_cases j <;> simp
+
 end Paths
-
-/-! ### Powers of the transition matrix -/
-
-lemma sum_map_eq_sum_countP {E : Type*} [Fintype E] [DecidableEq E] (l : List (E × Bool))
-    (h : E → ℕ) : (l.map fun a => h a.1).sum = ∑ x, l.countP (fun a => a.1 = x) * h x := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons, ih, List.countP_cons, decide_eq_true_eq, add_mul,
-      Finset.sum_add_distrib, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ,
-      ite_true]
-    ring
-
-lemma transitionMatrix_pow_apply {G : Graph} (f : GraphMap G) (k : ℕ) (e e' : G.E) :
-    (f.transitionMatrix ^ k) e e' = (f.iterate k e).countP (fun a => a.1 = e') := by
-  induction k generalizing e' with
-  | zero =>
-    simp only [pow_zero, Matrix.one_apply, GraphMap.iterate, Function.iterate_zero, id,
-      List.countP_cons, List.countP_nil, decide_eq_true_eq]
-    split_ifs <;> simp
-  | succ k ih =>
-    rw [pow_succ, Matrix.mul_apply, GraphMap.iterate_succ, ← GraphMap.toPathMap_mapPath,
-      PathMap.countP_mapPath]
-    have := sum_map_eq_sum_countP (f.iterate k e) (fun x => f.transitionMatrix x e')
-    exact (Finset.sum_congr rfl fun x _ => by rw [ih]).trans this.symm
-
-lemma isPath_iterate {G : Graph} (f : GraphMap G) (k : ℕ) (e : G.E) :
-    G.IsPath (f.vmap^[k] (G.src e)) (f.vmap^[k] (G.tgt e)) (f.iterate k e) := by
-  induction k with
-  | zero => simp [GraphMap.iterate, Graph.start, Graph.finish]
-  | succ k ih =>
-    rw [GraphMap.iterate_succ, Function.iterate_succ_apply', Function.iterate_succ_apply']
-    exact f.isPath_mapPath ih
 
 section Dichotomy
 
@@ -537,36 +454,8 @@ def collapse (M : Matrix (bouquet n).E (bouquet n).E ℕ) : Matrix (Fin (n + 1))
 lemma stem_weights_eq {M : Matrix (bouquet n).E (bouquet n).E ℕ}
     (hM : IsValidBouquetTransition n M) {w : (bouquet n).E → ℝ} (hw : ∀ i, 0 < w i)
     (hcol : ∀ j, ∑ i, w i * M i j = perronRoot M hM.irreducible * w j) :
-    w (Sum.inr 0) = w (Sum.inr 1) := by
-  set ρ := perronRoot M hM.irreducible
-  have hpow : ∀ k j, ∑ i, w i * ((M ^ k) i j : ℝ) = ρ ^ k * w j := by
-    intro k
-    induction k with
-    | zero => intro j; simp [Matrix.one_apply]
-    | succ k ih =>
-      intro j
-      simp only [pow_succ, Matrix.mul_apply, Nat.cast_sum, Nat.cast_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      simp_rw [← mul_assoc, ← Finset.sum_mul, ih, mul_assoc, ← Finset.mul_sum, hcol]
-  set W := ∑ i, w i
-  have hbound : ∀ k, ρ ^ k * |w (Sum.inr 0) - w (Sum.inr 1)| ≤ 2 * W := by
-    intro k
-    have hρk : 0 ≤ ρ ^ k := pow_nonneg (by linarith [hM.expanding]) k
-    rw [← abs_of_nonneg hρk, ← abs_mul, mul_sub, ← hpow, ← hpow, ← Finset.sum_sub_distrib,
-      Finset.mul_sum]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
-    rw [← mul_sub, abs_mul, abs_of_pos (hw i), mul_comm 2]
-    refine mul_le_mul_of_nonneg_left ?_ (hw i).le
-    obtain ⟨h1, h2⟩ := hM.balanced k i
-    have h1' : ((M ^ k) i (Sum.inr 0) : ℝ) ≤ (M ^ k) i (Sum.inr 1) + 2 := by exact_mod_cast h1
-    have h2' : ((M ^ k) i (Sum.inr 1) : ℝ) ≤ (M ^ k) i (Sum.inr 0) + 2 := by exact_mod_cast h2
-    rw [abs_le]; constructor <;> linarith
-  by_contra hne
-  have hδ : 0 < |w (Sum.inr 0) - w (Sum.inr 1)| := abs_pos.mpr (sub_ne_zero.mpr hne)
-  obtain ⟨k, hk⟩ := pow_unbounded_of_one_lt (2 * W / |w (Sum.inr 0) - w (Sum.inr 1)|)
-    hM.expanding
-  rw [div_lt_iff₀ hδ] at hk
-  linarith [hbound k]
+    w (Sum.inr 0) = w (Sum.inr 1) :=
+  left_eigen_eq_of_bounded_diff M hM.expanding hcol 2 hM.balanced
 
 /-- The collapsed matrix keeps the left Perron eigenvector (restricted along `ι`). -/
 lemma collapse_left_eigen {M : Matrix (bouquet n).E (bouquet n).E ℕ} {w : (bouquet n).E → ℝ}
@@ -681,11 +570,7 @@ theorem bouquet_isValid_of_irreducibleTrainTrack {n : ℕ} (f : GraphMap (bouque
     have h0 := stem_parity_of_isPath (f.isPath (Sum.inr 0))
     have h1 := stem_parity_of_isPath (f.isPath (Sum.inr 1))
     exact h0.trans h1.symm
-  balanced k i := by
-    rw [transitionMatrix_pow_apply, transitionMatrix_pow_apply]
-    have := abs_stemDiff_le_two (isPath_iterate f k i) (hf.trainTrack k i)
-    rw [stemDiff, abs_le] at this
-    omega
+  balanced := GraphMap.transitionMatrix_pow_balanced f hf.trainTrack isValenceTwoAt_one
 
 /-! ## The optimal map -/
 

@@ -75,6 +75,14 @@ theorem trans {f : PathMap G G} {f' : PathMap G' G'} {f'' : PathMap G'' G''}
     ((homotopic_comp_assoc ρ f' τ).symm.trans ((hc₂.comp_right τ).trans
       (homotopic_comp_assoc f'' ρ τ))))
 
+/-- Conjugating by a homotopy equivalence `q` (with homotopy inverse `s`) does not change the outer
+class: `f` and `q ∘ f ∘ s` represent the same outer class. -/
+theorem conj {f : PathMap G G} {q : PathMap G G'} {s : PathMap G' G}
+    (h₁ : Homotopic (s.comp q) (id G)) (h₂ : Homotopic (q.comp s) (id G')) :
+    SameOuterClass f ((q.comp f).comp s) :=
+  ⟨q, ⟨s, h₁, h₂⟩, ((homotopic_comp_assoc (q.comp f) s q).trans
+    ((h₁.comp_left (q.comp f)).trans (homotopic_comp_id _))).symm⟩
+
 /-- The outer class of a homotopy equivalence consists of homotopy equivalences. -/
 theorem isHomotopyEquiv {f : PathMap G G} {f' : PathMap G' G'} (h : SameOuterClass f f')
     (hf : f.IsHomotopyEquiv) : f'.IsHomotopyEquiv := by

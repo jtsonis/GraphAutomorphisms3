@@ -277,6 +277,63 @@ lemma faithful_of_homotopic_id {p : PathMap G H} {q : PathMap H G}
   rw [hc, n₂] at n₁
   exact (mul_left_cancel n₁).symm
 
+/-! ## Composition up to homotopy -/
+
+/-- Two maps with the same vertex map whose edge images agree in the free group are homotopic
+(through the constant paths). -/
+theorem homotopic_of_mk_eq {f g : PathMap G H} (hv : ∀ v, f.vmap v = g.vmap v)
+    (he : ∀ e, FreeGroup.mk (f.emap e) = FreeGroup.mk (g.emap e)) : Homotopic f g :=
+  ⟨fun _ => [], fun v => by simp [hv v], fun e => by simp [he e, ← FreeGroup.one_eq_mk]⟩
+
+theorem homotopic_comp_assoc (h : PathMap K L) (g : PathMap H K) (f : PathMap G H) :
+    Homotopic ((h.comp g).comp f) (h.comp (g.comp f)) :=
+  homotopic_of_mk_eq (fun _ => rfl) fun e => by
+    change FreeGroup.mk ((h.comp g).mapPath (f.emap e)) = FreeGroup.mk (h.mapPath (g.mapPath (f.emap e)))
+    rw [mk_comp_mapPath, mk_mapPath h]
+
+theorem homotopic_id_comp (f : PathMap G H) : Homotopic ((id H).comp f) f :=
+  homotopic_of_mk_eq (fun _ => rfl) fun e => mk_mapPath_id (f.emap e)
+
+theorem homotopic_comp_id (f : PathMap G H) : Homotopic (f.comp (id G)) f :=
+  homotopic_of_mk_eq (fun _ => rfl) fun e => by
+    change FreeGroup.mk (f.mapPath [(e, true)]) = _
+    simp [mapPath, letterImage]
+
+theorem Homotopic.comp {f f' : PathMap G H} {g g' : PathMap H K} (hf : Homotopic f f')
+    (hg : Homotopic g g') : Homotopic (g.comp f) (g'.comp f') :=
+  (hf.comp_left g).trans (hg.comp_right f')
+
+/-- `id` is a homotopy equivalence. -/
+theorem isHomotopyEquiv_id (G : Graph) : (id G).IsHomotopyEquiv :=
+  ⟨id G, homotopic_id_comp _, homotopic_id_comp _⟩
+
+/-- Homotopy equivalences compose. -/
+theorem IsHomotopyEquiv.comp {f : PathMap G H} {g : PathMap H K} (hf : f.IsHomotopyEquiv)
+    (hg : g.IsHomotopyEquiv) : (g.comp f).IsHomotopyEquiv := by
+  obtain ⟨f', hf₁, hf₂⟩ := hf
+  obtain ⟨g', hg₁, hg₂⟩ := hg
+  refine ⟨f'.comp g', ?_, ?_⟩
+  · -- `(f' g') (g f) ≃ f' ((g' g) f) ≃ f' (id f) ≃ f' f ≃ id`
+    refine (homotopic_comp_assoc _ _ _).trans ?_
+    refine (Homotopic.comp ((homotopic_comp_assoc _ _ _).symm.trans
+      ((hg₁.comp_right f).trans (homotopic_id_comp f))) (Homotopic.refl f')).trans hf₁
+  · refine (homotopic_comp_assoc _ _ _).trans ?_
+    refine (Homotopic.comp ((homotopic_comp_assoc _ _ _).symm.trans
+      ((hf₂.comp_right g').trans (homotopic_id_comp g'))) (Homotopic.refl g)).trans hg₂
+
+/-- A homotopy inverse is a homotopy equivalence. -/
+theorem IsHomotopyEquiv.symm {f : PathMap G H} {g : PathMap H G}
+    (h₁ : Homotopic (g.comp f) (id G)) (h₂ : Homotopic (f.comp g) (id H)) :
+    g.IsHomotopyEquiv :=
+  ⟨f, h₂, h₁⟩
+
+/-- Homotopy equivalence is invariant under homotopy. -/
+theorem IsHomotopyEquiv.of_homotopic {f f' : PathMap G H} (hf : f.IsHomotopyEquiv)
+    (h : Homotopic f f') : f'.IsHomotopyEquiv := by
+  obtain ⟨g, h₁, h₂⟩ := hf
+  exact ⟨g, ((Homotopic.refl g).comp_right f' |>.trans
+    ((h.symm.comp_left g))).trans h₁, ((h.symm.comp_right g)).trans h₂⟩
+
 end PathMap
 
 /-! ## Self-maps -/

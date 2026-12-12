@@ -166,7 +166,8 @@ recognised for up to 30 edges and 30 vertices.
 
 | Graph | λ\* | Lean file |
 |---|---|---|
-| n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `Proven Examples/RoseTheorem.lean` |
+| n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `BestvinaHandel/Marking.lean` | Same outer class via a change of marking (`PathMap.SameOuterClass`), valence, forests, invariant subgraphs, irreducible outer classes (`PathMap.IsIrreducibleClass`) | not used (Bestvina–Handel, in progress) |
+| `Proven Examples/RoseTheorem.lean` |
 | n-onion (2 vertices, n ≥ 3 edges joining them, no loops) | largest root of xⁿ − 2x − 1 | `Proven Examples/OnionTheorem.lean` |
 | K₄ (4 vertices, 6 edges, any labelling and orientation) | plastic number, root of x³ − x − 1 | `Proven Examples/Tetrahedron.lean` |
 

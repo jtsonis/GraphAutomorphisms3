@@ -21,7 +21,7 @@ lumping the (equal) rows of `d₁` and `d₂`, so it is irreducible with the sam
 * `Graph.slide`, `Slide.slideMap`, `Slide.unslideMap`
 * `Graph.fold`, `Fold.foldProj`: the folded graph and the fold `G → G.fold d₁ d₂`
 * `Fold.foldMap`: the induced self-map of the folded graph
-* `lumpMatrix` (in `Preliminaries/Irreducible.lean`) describes its transition matrix
+* `lumpMatrix` (in `PerronFrobenius/Irreducible.lean`) describes its transition matrix
 
 ## Main results
 

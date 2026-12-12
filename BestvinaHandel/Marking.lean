@@ -1,5 +1,5 @@
 import Preliminaries.GraphHomotopy
-import Preliminaries.Irreducible
+import PerronFrobenius.Irreducible
 
 /-!
 # Outer automorphism classes and irreducibility (Bestvina–Handel, §1)

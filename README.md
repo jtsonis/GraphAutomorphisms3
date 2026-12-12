@@ -363,7 +363,7 @@ completion has ρ ≥ c and the subtree is cut. The decision is exact:
   (`prunedT`, by monotonicity).
 
 Monotonicity of the Perron root for irreducible matrices is `perronRootReal_mono`
-(`PerronFrobenius.lean`) and `perronRoot_mono` (`Irreducible.lean`). The partial matrices here are
+(`PerronFrobenius/Basic.lean`) and `perronRoot_mono` (`PerronFrobenius/Irreducible.lean`). The partial matrices here are
 reducible, so the page does not rely on those lemmas directly. Every cut is backed by one of the two
 self-contained exact arguments above.
 
@@ -600,13 +600,22 @@ With ≥ 2 threads and ≥ 6 edges, `runParallel` uses helper workers built from
 Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`; see
 `lakefile.toml`). The proofs use no `sorry` and no axioms beyond Lean's standard ones.
 
+The files are grouped by source:
+
+* `PerronFrobenius/`: the classical theory of nonnegative matrices (Perron, Frobenius,
+  Collatz–Wielandt), stated for real and for ℕ-matrices.
+* `Preliminaries/`: general background used throughout (graphs, train tracks, homotopy, outer
+  automorphisms, Ham–Song, polynomial roots).
+* `BestvinaHandel/`: Bestvina–Handel, *Train tracks and automorphisms of free groups* (1992).
+* `Proven Examples/`: closed-form minimal stretch factors of specific graphs.
+
 | File | Contents | Used by the page |
 |---|---|---|
-| `Preliminaries/PerronFrobenius.lean` | Perron–Frobenius for irreducible real matrices (`perron_frobenius`, `perron_frobenius_nat`), eigenvector uniqueness, and monotonicity of the Perron root `perronRootReal_mono` | background for §7.6 |
-| `Preliminaries/Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `isIrreducible_nat_iff_transGen` (strong connectivity), `perronRoot_mono` | background for §7.6 |
+| `PerronFrobenius/Basic.lean` | Perron–Frobenius for irreducible real matrices (`perron_frobenius`, `perron_frobenius_nat`), eigenvector uniqueness, and monotonicity of the Perron root `perronRootReal_mono` | background for §7.6 |
+| `PerronFrobenius/Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `isIrreducible_nat_iff_transGen` (strong connectivity), `perronRoot_mono` | background for §7.6 |
+| `PerronFrobenius/Finite.lean` | Finitely many Perron roots below any bound for irreducible ℕ-matrices of a given size (`finite_perronRoots_card`) | not used (Bestvina–Handel groundwork) |
 | `Preliminaries/HamSongLemma.lean` | **`Ham_Song`**: \|M\| − (n − 1) ≤ ρ(M)ⁿ for irreducible ℕ-matrices | **SMAX** (§7.1), probes (§12) |
 | `Preliminaries/TrainTrack.lean` | Graphs, edge paths, graph maps, transition and signed matrices, train tracks, homotopy equivalences; `card_succ_le_entrySum` (entry sum ≥ n + 1); `GraphMap.cycles_bijOn` (bijection on cycle space) | entry sum > NE (§7.1), mod-2 test (§7.10) |
-| `Preliminaries/PerronFinite.lean` | Finitely many Perron roots below any bound for irreducible ℕ-matrices of a given size (`finite_perronRoots_card`) | not used (Bestvina–Handel groundwork) |
 | `Preliminaries/OuterAutomorphism.lean` | Outer automorphism groups `OuterAut G = Aut(G)/Inn(G)` and `Out(Fₙ)` (`OutFn n`): the quotient API, the action on conjugacy classes, and the homomorphism `Out(Fₙ) → GL(n, ℤ)` (`OutFn.toGL`); `Out(Fₙ)` is nontrivial for `n ≥ 1` | not used |
 | `Preliminaries/GraphHomotopy.lean` | Maps between graphs (`PathMap`), homotopy of maps, homotopy equivalences; `GraphMap.graphToPathHomotopyEquiv` | not used (Bestvina–Handel groundwork) |
 | `BestvinaHandel/Marking.lean` | Same outer class via a change of marking (`PathMap.SameOuterClass`), valence, forests, invariant subgraphs, irreducible outer classes (`PathMap.IsIrreducibleClass`) | not used (Bestvina–Handel) |

@@ -1,4 +1,4 @@
-import Preliminaries.PerronFrobenius
+import PerronFrobenius.Basic
 
 open Matrix
 
@@ -135,7 +135,7 @@ lemma perronRoot_eq_perronRootReal (A : Matrix ι ι ℕ)
 
 /-- **Monotonicity of the Perron root, `ℕ`-matrices.** If `M₁ i j ≤ M₂ i j` for all `i, j`, and
 both are irreducible, then `perronRoot M₁ ≤ perronRoot M₂`: a transition matrix with larger entries
-has a larger stretch factor (from `perronRootReal_mono` in `PerronFrobenius.lean`). -/
+has a larger stretch factor (from `perronRootReal_mono` in `PerronFrobenius/Basic.lean`). -/
 theorem perronRoot_mono {M₁ M₂ : Matrix ι ι ℕ} (h₁ : (M₁.map (Nat.cast : ℕ → ℝ)).IsIrreducible)
     (h₂ : (M₂.map (Nat.cast : ℕ → ℝ)).IsIrreducible) (hle : ∀ i j, M₁ i j ≤ M₂ i j) :
     perronRoot M₁ h₁ ≤ perronRoot M₂ h₂ :=

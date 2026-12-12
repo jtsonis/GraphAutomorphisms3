@@ -1,5 +1,5 @@
 import BestvinaHandel.ValenceTwo
-import Preliminaries.PerronFinite
+import PerronFrobenius.Finite
 
 /-!
 # The descent argument

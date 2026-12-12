@@ -1,6 +1,6 @@
-import Preliminaries.PerronFrobenius
+import PerronFrobenius.Basic
 import Preliminaries.HamSongLemma
-import Preliminaries.Irreducible
+import PerronFrobenius.Irreducible
 import Preliminaries.TrainTrack
 import Preliminaries.TrainTrackTransition
 import Preliminaries.RootsAndPolynomials

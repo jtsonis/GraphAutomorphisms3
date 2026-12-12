@@ -1,4 +1,4 @@
-import Preliminaries.Irreducible
+import PerronFrobenius.Irreducible
 
 open Matrix
 

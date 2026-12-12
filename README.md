@@ -166,8 +166,7 @@ recognised for up to 30 edges and 30 vertices.
 
 | Graph | λ\* | Lean file |
 |---|---|---|
-| n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `BestvinaHandel/Marking.lean` | Same outer class via a change of marking (`PathMap.SameOuterClass`), valence, forests, invariant subgraphs, irreducible outer classes (`PathMap.IsIrreducibleClass`) | not used (Bestvina–Handel, in progress) |
-| `Proven Examples/RoseTheorem.lean` |
+| n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `Proven Examples/RoseTheorem.lean` |
 | n-onion (2 vertices, n ≥ 3 edges joining them, no loops) | largest root of xⁿ − 2x − 1 | `Proven Examples/OnionTheorem.lean` |
 | K₄ (4 vertices, 6 edges, any labelling and orientation) | plastic number, root of x³ − x − 1 | `Proven Examples/Tetrahedron.lean` |
 
@@ -607,6 +606,7 @@ Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`
 | `Preliminaries/TrainTrack.lean` | Graphs, edge paths, graph maps, transition and signed matrices, train tracks, homotopy equivalences; `card_succ_le_entrySum` (entry sum ≥ n + 1); `GraphMap.cycles_bijOn` (bijection on cycle space) | entry sum > NE (§7.1), mod-2 test (§7.10) |
 | `Preliminaries/PerronFinite.lean` | Finitely many Perron roots below any bound for irreducible ℕ-matrices of a given size (`finite_perronRoots_card`) | not used (Bestvina–Handel groundwork) |
 | `Preliminaries/GraphHomotopy.lean` | Maps between graphs (`PathMap`), homotopy of maps, homotopy equivalences; `GraphMap.graphToPathHomotopyEquiv` | not used (Bestvina–Handel groundwork) |
+| `BestvinaHandel/Marking.lean` | Same outer class via a change of marking (`PathMap.SameOuterClass`), valence, forests, invariant subgraphs, irreducible outer classes (`PathMap.IsIrreducibleClass`) | not used (Bestvina–Handel, in progress) |
 | `Preliminaries/TrainTrackTransition.lean` | `IsTrainTrackTransition`: matrices of irreducible expanding train-track maps | the matrix-level statement of the problem |
 | `Preliminaries/RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
 | `Proven Examples/RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |

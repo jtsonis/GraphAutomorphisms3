@@ -30,6 +30,9 @@ root `1.0850702…` of `x^9 - x - 1`. This agrees with the computer search for `
   `RoseRoots.rosePerronRoot (n + 1)`
 * `Bouquet.bouquet_min_stretchFactor` : **the problem statement** — the minimum is attained by a
   train track map and no irreducible train track map does better.
+* `Bouquet.charpoly_ne_of_lt`, `Bouquet.trainTrack_charpoly_ne_four` : no valid matrix has
+  characteristic polynomial `x^(n+2) - q(x)` with `q(x) < x² + x` for `x > 1`; in particular not
+  `x^(n+2) - 2`, `x^(n+2) - x - 1`, `x^(n+2) - 2x` or `x^(n+2) - x² - 1`.
 
 ## Proof of the lower bound
 
@@ -1017,5 +1020,85 @@ theorem bouquet_min_stretchFactor {n : ℕ} (hn : 1 ≤ n) :
     fun g hg => bouquet_minimal_perron_root hn (bouquet_isValid_of_irreducibleTrainTrack g hg)⟩
   rw [optMap_perronRoot hn]
   exact (bouquetStretch_spec hn).1
+
+/-! ## Forbidden characteristic polynomials
+
+The Perron root is a root of the characteristic polynomial, so the lower bound rules out every
+characteristic polynomial `x^(n+2) - q(x)` with `q(x) < x² + x` for `x > 1`. In particular the four
+polynomials below `x^(n+2) - x² - x = x (x^(n+1) - x - 1)` in the Perron-root order
+(`x^(n+2) - 2`, `x^(n+2) - x - 1`, `x^(n+2) - 2x`, `x^(n+2) - x² - 1`) never occur. -/
+
+section Forbidden
+
+open Polynomial
+
+variable {n : ℕ}
+
+/-- The Perron root of a nonnegative integer matrix is a root of its characteristic polynomial. -/
+lemma charpoly_eval_perronRoot {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι]
+    (M : Matrix ι ι ℕ) (hM : (M.map (Nat.cast : ℕ → ℝ)).IsIrreducible) :
+    ((M.map (Nat.cast : ℕ → ℤ)).charpoly.map (Int.castRingHom ℝ)).eval
+      (perronRoot M hM) = 0 := by
+  obtain ⟨v, -, -, hv, -, hMv, -⟩ := perronRoot_spec M hM
+  rw [← charpoly_map, Matrix.map_map]
+  have hcast : ((Int.castRingHom ℝ) ∘ (Nat.cast : ℕ → ℤ)) = (Nat.cast : ℕ → ℝ) := by
+    funext x; simp
+  rw [hcast, eval_charpoly, ← exists_mulVec_eq_zero_iff]
+  refine ⟨v, fun h => (hv (Classical.arbitrary ι)).ne' (by simp [h]), ?_⟩
+  rw [sub_mulVec, hMv, scalar_apply, sub_eq_zero]
+  funext i; simp [mulVec_diagonal]
+
+/-- **Forbidden characteristic polynomials.** If `q(x) < x² + x` for every `x > 1`, then no
+valid transition matrix of the `n`-bouquet has characteristic polynomial `x^(n+2) - q(x)`: its
+Perron root would be a root `ρ > 1` of `x^(n+2) = q(x)`, but `ρ ≥ bouquetStretch n` forces
+`ρ^(n+2) ≥ ρ² + ρ > q(ρ)`. -/
+theorem charpoly_ne_of_lt (hn : 1 ≤ n) {M : Matrix (bouquet n).E (bouquet n).E ℕ}
+    (hM : IsValidBouquetTransition n M) (q : ℤ[X])
+    (hq : ∀ x : ℝ, 1 < x → (q.map (Int.castRingHom ℝ)).eval x < x ^ 2 + x) :
+    (M.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - q := by
+  intro h
+  set ρ := perronRoot M hM.irreducible
+  have h1 : 1 < ρ := hM.expanding
+  have hroot := charpoly_eval_perronRoot M hM.irreducible
+  rw [h] at hroot
+  simp only [Polynomial.map_sub, Polynomial.map_pow, Polynomial.map_X, eval_sub, eval_pow,
+    eval_X] at hroot
+  have hge : bouquetStretch n ≤ ρ := bouquet_minimal_perron_root hn hM
+  obtain ⟨hs1, hs⟩ := bouquetStretch_spec hn
+  have hρ : ρ + 1 ≤ ρ ^ (n + 1) := by
+    rcases hge.lt_or_eq with hlt | heq
+    · have := rosePoly_lt hn hs1.le hlt
+      unfold rosePoly at this; linarith
+    · rw [← heq]; linarith
+  have := hq ρ h1
+  have hpow : ρ ^ (n + 2) = ρ * ρ ^ (n + 1) := by ring
+  nlinarith
+
+/-- No valid transition matrix of the `n`-bouquet (`n + 2` edges) has characteristic polynomial
+`x^(n+2) - 2`, `x^(n+2) - x - 1`, `x^(n+2) - 2x` or `x^(n+2) - x² - 1`. -/
+theorem charpoly_ne_four (hn : 1 ≤ n) {M : Matrix (bouquet n).E (bouquet n).E ℕ}
+    (hM : IsValidBouquetTransition n M) :
+    (M.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - 2 ∧
+      (M.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - X - 1 ∧
+      (M.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - 2 * X ∧
+      (M.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - X ^ 2 - 1 := by
+  refine ⟨charpoly_ne_of_lt hn hM 2 fun x hx => ?_, ?_, ?_, ?_⟩
+  · simp; nlinarith
+  · rw [sub_sub]; exact charpoly_ne_of_lt hn hM _ fun x hx => by simp; nlinarith
+  · exact charpoly_ne_of_lt hn hM _ fun x hx => by simp; nlinarith
+  · rw [sub_sub]; exact charpoly_ne_of_lt hn hM _ fun x hx => by simp; nlinarith
+
+/-- The same for train track maps: no irreducible expanding train track map of the `n`-bouquet has
+transition matrix with characteristic polynomial `x^(n+2) - 2`, `x^(n+2) - x - 1`,
+`x^(n+2) - 2x` or `x^(n+2) - x² - 1`. -/
+theorem trainTrack_charpoly_ne_four (hn : 1 ≤ n) (f : GraphMap (bouquet n))
+    (hf : f.IsIrreducibleTrainTrack) :
+    (f.transitionMatrix.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - 2 ∧
+      (f.transitionMatrix.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - X - 1 ∧
+      (f.transitionMatrix.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - 2 * X ∧
+      (f.transitionMatrix.map (Nat.cast : ℕ → ℤ)).charpoly ≠ X ^ (n + 2) - X ^ 2 - 1 :=
+  charpoly_ne_four hn (bouquet_isValid_of_irreducibleTrainTrack f hf)
+
+end Forbidden
 
 end Bouquet

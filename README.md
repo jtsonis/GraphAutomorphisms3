@@ -169,9 +169,11 @@ recognised for up to 30 edges and 30 vertices.
 | n-rose (1 vertex, n ≥ 3 loops) | largest root of xⁿ − x − 1 | `Proven Examples/RoseTheorem.lean` |
 | n-onion (2 vertices, n ≥ 3 edges joining them, no loops) | largest root of xⁿ − 2x − 1 | `Proven Examples/OnionTheorem.lean` |
 | K₄ (4 vertices, 6 edges, any labelling and orientation) | plastic number, root of x³ − x − 1 | `Proven Examples/Tetrahedron.lean` |
+| m-bouquet (2 vertices, m ≥ 1 loops at one of them, two edges joining them) | largest root of xᵐ⁺¹ − x − 1 | `Proven Examples/Bouquet.lean` |
 
 For these, `tryTheorem` takes the minimizing map from the Lean file (rose: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₀e₁;
-onion: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₁ē₀e₁; K₄: the map `tetEmap` of `Tetrahedron.lean`). It transports the map to
+onion: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₁ē₀e₁; K₄: the map `tetEmap` of `Tetrahedron.lean`; m-bouquet with loops
+Lᵢ and stems S₀, S₁: both vertices ↦ the loop vertex, Lᵢ ↦ Lᵢ₊₁, L_{m−1} ↦ S₀S̄₁, S₀ ↦ L₀, S₁ ↦ f(L₀)). It transports the map to
 the user's labelling and orientations. It then **re-verifies everything exactly on the user's
 graph**: each image is a reduced path with the right endpoints, M is irreducible (search from every
 edge), the map is a train track (`isTT`) and a homotopy equivalence (`stallingsFull`), and its Perron
@@ -622,11 +624,11 @@ Build with `lake build` (toolchain `leanprover/lean4:v4.36.0`, Mathlib `v4.36.0`
 | `Proven Examples/RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |
 | `Proven Examples/OnionTheorem.lean` | n-onion (n ≥ 3): λ\* = largest root of xⁿ − 2x − 1 (`onion_theorem`, `onion_min_stretchFactor`) | proved case (§4) |
 | `Proven Examples/Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above; `le_perronRoot_of_le_mulVec` (Collatz–Wielandt) | proved case (§4), certificate principle (§7.6) |
-| `Proven Examples/Bouquet.lean` | n-bouquet (n loops at one vertex and two edges to a second vertex, n ≥ 1): λ\* = the root > 1 of xⁿ⁺¹ − x − 1, the rose root of rank n + 1 (`bouquet_min_stretchFactor`). The lower bound collapses one of the two edges (a valence-two homotopy) and applies the rose theorem; the optimal map sends both vertices to 0 | not used |
+| `Proven Examples/Bouquet.lean` | n-bouquet (n loops at one vertex and two edges to a second vertex, n ≥ 1): λ\* = the root > 1 of xⁿ⁺¹ − x − 1, the rose root of rank n + 1 (`bouquet_min_stretchFactor`). The lower bound collapses one of the two edges (a valence-two homotopy) and applies the rose theorem; the optimal map sends both vertices to 0 | proved case (§4) |
 
 **What is and is not formalised.** The Lean files prove the matrix inequalities (Ham–Song,
 Perron–Frobenius, monotonicity, Collatz–Wielandt lower bounds) and the closed-form results (rose,
-onion, K₄ and the n-bouquet; the page uses the first three).
+onion, K₄ and the n-bouquet; the page uses all four).
 The JavaScript search itself (its enumeration and pruning rules §7.2–7.9, folding, and exact
 algebraic-number arithmetic) is not formalised. Its correctness rests on the arguments given in this
 README and in the code comments, and every pruning decision is confirmed with exact integer

@@ -1752,6 +1752,8 @@ function listAut(k) {
      n-rose (n ≥ 3)    RoseTheorem.lean   λ* = largest root of xⁿ − x − 1
      n-onion (n ≥ 3)   OnionTheorem.lean  λ* = largest root of xⁿ − 2x − 1
      K₄                Tetrahedron.lean   λ* = plastic number, root of x³ − x − 1
+     m-bouquet (m ≥ 1) Bouquet.lean       λ* = largest root of xᵐ⁺¹ − x − 1 (m loops at one vertex,
+                                          two edges to a second vertex)
    The minimizing map from the Lean file is transported to the user's labelling and orientation
    and then re-verified here exactly (graph map, train track, irreducible, homotopy equivalence,
    Perron root equal to the stated root).  If any check fails, the exhaustive search runs instead.
@@ -1773,6 +1775,23 @@ function theoremCase(g) {
     var polyO = [-1n, -2n]; for (e = 2; e < n; e++) polyO.push(0n); polyO.push(1n);
     return { file: 'OnionTheorem.lean', path: 'Proven%20Examples/OnionTheorem.lean', family: n + '-onion', poly: polyO,
              phi: [0, 1], paths: po, sigma: [0, 1], tau: id, flip: fl };
+  }
+  if (g.nv === 2 && n >= 3) {                     /* m = n − 2 loops at one vertex, two edges to the other */
+    var la = -1, stems = [], loopsB = [], okB = true;
+    for (e = 0; e < n; e++) {
+      if (g.src[e] !== g.tgt[e]) stems.push(e);
+      else { if (la < 0) la = g.src[e]; else if (la !== g.src[e]) okB = false; loopsB.push(e); }
+    }
+    if (okB && stems.length === 2 && loopsB.length === n - 2) {
+      var m = n - 2, pb = [], fb = [];   /* Lean edges: loops Lᵢ = 0…m−1, stems S₀ = m, S₁ = m + 1 */
+      for (e = 0; e < m; e++) { pb.push(e + 1 < m ? [2 * (e + 1)] : [2 * m, 2 * (m + 1) + 1]); fb.push(0); } /* Lᵢ ↦ Lᵢ₊₁, Lₘ₋₁ ↦ S₀ S̄₁ */
+      pb.push([0]);                                                    /* S₀ ↦ L₀ */
+      pb.push(m >= 2 ? [2] : [2 * m, 2 * (m + 1) + 1]);                /* S₁ ↦ f(L₀) */
+      fb.push(g.src[stems[0]] === la ? 0 : 1, g.src[stems[1]] === la ? 0 : 1);
+      var polyB = [-1n, -1n]; for (e = 2; e <= m; e++) polyB.push(0n); polyB.push(1n);
+      return { file: 'Bouquet.lean', path: 'Proven%20Examples/Bouquet.lean', family: m + '-bouquet', poly: polyB,
+               phi: [0, 0], paths: pb, sigma: [la, 1 - la], tau: loopsB.concat(stems), flip: fb };
+    }
   }
   if (g.nv === 4 && n === 6 && noLoops) {
     var ls = [0, 1, 2, 3, 3, 3], lt = [1, 2, 0, 0, 1, 2], tau = [], flip = [], used = [];
@@ -1828,7 +1847,7 @@ function tryTheorem(g) {
   var ex = { phi: Array.from(phi), paths: [], matrix: matrixCopy(), images: imgs };
   for (var e3 = 0; e3 < NE; e3++) ex.paths.push(rp[e3][0].slice());
   post({
-    type: 'done', kind: 'theorem', file: L.file, family: L.family,
+    type: 'done', kind: 'theorem', file: L.file, path: L.path, family: L.family,
     lambdaDecimal: algDecimal(best, 15),
     minpoly: polyStr(g2), minpolyIrreducible: certifyIrreducible(g2),
     charpoly: polyStr(best.charpoly),

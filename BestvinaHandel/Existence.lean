@@ -207,4 +207,107 @@ theorem exists_irreducible_trainTrack (hφ : φ.IsIrreducibleClass) (hk : 1 ≤ 
   obtain ⟨G, f, h, hval, htt⟩ := exists_trainTrack hφ hk hhe hG₀ heul
   exact ⟨G, f, h.nonempty, h.connected, hval, h.he, h.sameClass, htt, h.irreducible hφ⟩
 
+/-- **Bestvina–Handel, Theorem 1.7** (minimality). A clean representative whose Perron root is
+minimal among all clean representatives of the class is a train track. -/
+theorem IsCleanRep.isTrainTrack_of_minimal (hk : 1 ≤ k) {G : Graph} {f : GraphMap G}
+    (h : IsCleanRep φ k G f)
+    (hmin : ∀ (G' : Graph) (f' : GraphMap G') (h' : IsCleanRep φ k G' f'), h.perron hφ ≤ h'.perron hφ) :
+    f.IsTrainTrack := by
+  by_contra hnt
+  by_cases h1 : 1 < h.perron hφ
+  · obtain ⟨G', f', h', hlt⟩ := improve hk h h1 hnt
+    exact absurd (hmin G' f' h') (not_le.mpr hlt)
+  · exact hnt (h.isTrainTrack_of_perron_le_one hφ (not_lt.mp h1))
+
+/-! ## Perron root one: finite-order homeomorphisms -/
+
+lemma Graph.exists_start_eq {G : Graph} [Nonempty G.E] (hG : G.Connected) (v : G.V) :
+    ∃ a : G.Letter, G.start a = v := by
+  obtain ⟨e⟩ := ‹Nonempty G.E›
+  obtain ⟨l, hl⟩ := hG v (G.src e)
+  rcases l with _ | ⟨a, l⟩
+  · exact ⟨(e, true), by simp only [Graph.isPath_nil] at hl; simp [Graph.start, hl]⟩
+  · exact ⟨a, hl.1⟩
+
+/-- **Bestvina–Handel, Theorem 1.7** (`λ = 1`). A clean representative with Perron root at most one
+is a finite-order graph automorphism: it sends edges to single edges, permutes the oriented edges and
+the vertices, and some positive power of it is the identity. -/
+theorem IsCleanRep.finiteOrder_of_perron_le_one {G : Graph} {f : GraphMap G}
+    (h : IsCleanRep φ k G f) (h1 : h.perron hφ ≤ 1) :
+    h.perron hφ = 1 ∧ (∀ e, (f.emap e).length = 1) ∧ Function.Bijective f.Df ∧
+      Function.Bijective f.vmap ∧
+      ∃ N, 0 < N ∧ (∀ e, f.iterate N e = [(e, true)]) ∧ ∀ v, f.vmap^[N] v = v := by
+  have := h.nonempty
+  have hpe : h.perron hφ = 1 := le_antisymm h1 (one_le_perronRoot _ _)
+  have hlen : ∀ e, (f.emap e).length = 1 := fun e => by
+    rw [← sum_countP_eq_length]
+    exact rowSum_eq_one_of_perronRoot_le_one _ (h.irreducible hφ) h1 e
+  have hD : ∀ a, f.toPathMap.letterImage a = [f.Df a] := fun a => by
+    obtain ⟨l, hl⟩ := f.letterImage_eq_Df_cons a
+    have hl1 : (f.toPathMap.letterImage a).length = 1 := by
+      unfold PathMap.letterImage
+      split_ifs
+      · exact hlen a.1
+      · simp [FreeGroup.invRev, GraphMap.toPathMap, hlen]
+    rw [hl] at hl1 ⊢
+    cases l with
+    | nil => rfl
+    | cons x l => simp at hl1
+  have hflip : ∀ a : G.Letter, f.Df (a.1, !a.2) = ((f.Df a).1, !(f.Df a).2) := fun a => by
+    have := f.toPathMap.letterImage_flip a
+    rw [hD, hD] at this
+    simpa [FreeGroup.invRev] using this
+  -- the induced map on edges is onto (left Perron eigenvector)
+  have hsurjE : ∀ j : G.E, ∃ i : G.E, (f.Df (i, true)).1 = j := by
+    intro j
+    obtain ⟨u, hu, hul⟩ := h.exists_left_eigen hφ
+    by_contra hne
+    push Not at hne
+    have hM : ∀ i, f.transitionMatrix i j = 0 := fun i => by
+      change (f.toPathMap.letterImage (i, true)).countP _ = 0
+      rw [hD]
+      simp [hne i]
+    have := hul j
+    simp only [hM, Nat.cast_zero, mul_zero, Finset.sum_const_zero, hpe, one_mul] at this
+    exact (hu j).ne this
+  have hsurj : Function.Surjective f.Df := by
+    rintro ⟨j, s⟩
+    obtain ⟨i, hi⟩ := hsurjE j
+    by_cases hs : (f.Df (i, true)).2 = s
+    · exact ⟨(i, true), Prod.ext hi hs⟩
+    · refine ⟨(i, false), ?_⟩
+      have := hflip (i, true)
+      simp only [Bool.not_true] at this
+      rw [this, hi]
+      congr 1
+      revert hs
+      generalize (f.Df (i, true)).2 = t
+      cases t <;> cases s <;> simp
+  have hbij : Function.Bijective f.Df := ⟨Finite.injective_iff_surjective.mpr hsurj, hsurj⟩
+  -- finite order
+  let σ : Equiv.Perm G.Letter := Equiv.ofBijective _ hbij
+  have hfin : IsOfFinOrder σ := isOfFinOrder_of_finite σ
+  set N := orderOf σ
+  have hN : 0 < N := hfin.orderOf_pos
+  have hσN : ∀ a, f.Df^[N] a = a := fun a => by
+    have : (σ ^ N) a = a := by rw [pow_orderOf_eq_one]; rfl
+    rwa [Equiv.Perm.coe_pow] at this
+  have hit : ∀ n e, f.iterate n e = [f.Df^[n] (e, true)] := fun n e => by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [GraphMap.iterate_succ, ih, Function.iterate_succ_apply', ← hD]
+      change (f.toPathMap.letterImage _) ++ [] = _
+      rw [List.append_nil]
+  have hvN : ∀ v, f.vmap^[N] v = v := fun v => by
+    obtain ⟨a, rfl⟩ := Graph.exists_start_eq h.connected v
+    rw [← GraphMap.start_Df_iterate, hσN]
+  have hvbij : Function.Bijective f.vmap := by
+    obtain ⟨M, hM⟩ : ∃ M, N = M + 1 := ⟨N - 1, by omega⟩
+    rw [hM] at hvN
+    refine ⟨fun x y hxy => ?_, fun v => ⟨f.vmap^[M] v, ?_⟩⟩
+    · rw [← hvN x, ← hvN y, Function.iterate_succ_apply, Function.iterate_succ_apply, hxy]
+    · rw [← Function.iterate_succ_apply' f.vmap, hvN]
+  exact ⟨hpe, hlen, hbij, hvbij, N, hN, fun e => by rw [hit, hσN], hvN⟩
+
 end TrainTrack

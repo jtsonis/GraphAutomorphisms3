@@ -24,6 +24,8 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ## Reachability within `card ι` steps -/
 
+namespace PerronFinite
+
 section Reach
 
 variable (M : Matrix ι ι ℕ)
@@ -133,6 +135,10 @@ theorem reach_pow_pos (hM : (M.map (Nat.cast : ℕ → ℝ)).IsIrreducible) (i j
   exact (mem_reachSet M).mp this
 
 end Reach
+
+end PerronFinite
+
+open PerronFinite
 
 /-! ## Entries are bounded by the Perron root -/
 

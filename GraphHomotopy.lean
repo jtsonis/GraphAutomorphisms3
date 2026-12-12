@@ -27,8 +27,9 @@ it rel endpoints, and pull the image of a vertex across an edge) are special cas
 * `PathMap.Homotopic.comp_left`, `PathMap.Homotopic.comp_right`
 * `PathMap.Homotopic.mk_mapPath`: naturality along every path
 * `PathMap.homotopic_tighten`, `PathMap.homotopic_conj`: Lyman's moves
-* `GraphMap.isHomotopyEquiv_of_toPathMap`: a self-map with a homotopy inverse is a homotopy
-  equivalence in the sense of `GraphMap.IsHomotopyEquiv` (bijective on reduced paths)
+* `GraphMap.isHomotopyEquiv_iff_toPathMap`: a self-map is a homotopy equivalence in the sense of
+  `GraphMap.IsHomotopyEquiv` (bijective on reduced paths) iff it has a homotopy inverse
+  (`GraphMap.isHomotopyEquiv_of_toPathMap`, `GraphMap.toPathMap_isHomotopyEquiv`)
 -/
 
 namespace TrainTrack
@@ -347,6 +348,100 @@ theorem isHomotopyEquiv_of_toPathMap (f : GraphMap G) (hf : f.toPathMap.IsHomoto
       _ = FreeGroup.mk (γ u) * FreeGroup.mk m * (FreeGroup.mk (γ w))⁻¹ := by
           rw [nat]
       _ = FreeGroup.mk (g.mapPath l') := by rw [hmk]; group
+
+lemma mk_toPathMap_mapPath (f : GraphMap G) (l : List G.Letter) :
+    FreeGroup.mk (f.mapPath l) = f.toPathMap.freeHom (FreeGroup.mk l) := by
+  rw [← toPathMap_mapPath, PathMap.mk_mapPath]
+
+/-- A homotopy equivalence is faithful on paths: two paths with the same endpoints whose images
+are homotopic rel endpoints are themselves homotopic rel endpoints. -/
+lemma faithful_of_isHomotopyEquiv {f : GraphMap G} (hf : f.IsHomotopyEquiv) {a b : G.V}
+    {l₁ l₂ : List G.Letter} (h₁ : G.IsPath a b l₁) (h₂ : G.IsPath a b l₂)
+    (heq : FreeGroup.mk (f.mapPath l₁) = FreeGroup.mk (f.mapPath l₂)) :
+    FreeGroup.mk l₁ = FreeGroup.mk l₂ := by
+  have hr : ∀ {l : List G.Letter}, G.IsPath a b l →
+      FreeGroup.reduce l ∈ {l | G.IsPath a b l ∧ FreeGroup.IsReduced l} := fun h =>
+    ⟨Graph.isPath_reduce h, FreeGroup.IsReduced.of_reduce_eq FreeGroup.reduce.idem⟩
+  have himg : ∀ l : List G.Letter, FreeGroup.reduce (f.mapPath (FreeGroup.reduce l)) =
+      (FreeGroup.mk (f.mapPath l)).toWord := by
+    intro l
+    rw [← FreeGroup.toWord_mk, mk_toPathMap_mapPath, mk_toPathMap_mapPath, FreeGroup.reduce.self]
+  have h := (hf a b).injOn (hr h₁) (hr h₂) (by
+    show FreeGroup.reduce _ = FreeGroup.reduce _
+    rw [himg, himg, heq])
+  calc FreeGroup.mk l₁ = FreeGroup.mk (FreeGroup.reduce l₁) := FreeGroup.reduce.self.symm
+    _ = FreeGroup.mk (FreeGroup.reduce l₂) := by rw [h]
+    _ = FreeGroup.mk l₂ := FreeGroup.reduce.self
+
+/-- Paths between images are images of paths, up to homotopy rel endpoints. -/
+lemma exists_preimage_of_isHomotopyEquiv {f : GraphMap G} (hf : f.IsHomotopyEquiv) {a b : G.V}
+    {t : List G.Letter} (ht : G.IsPath (f.vmap a) (f.vmap b) t) :
+    ∃ p, G.IsPath a b p ∧ FreeGroup.mk (f.mapPath p) = FreeGroup.mk t := by
+  obtain ⟨p, hp, hpt⟩ := (hf a b).surjOn
+    ⟨Graph.isPath_reduce ht, FreeGroup.IsReduced.of_reduce_eq FreeGroup.reduce.idem⟩
+  refine ⟨p, hp.1, ?_⟩
+  have := congrArg FreeGroup.mk hpt
+  simp only [FreeGroup.reduce.self] at this
+  exact this
+
+/-- **Conversely, a homotopy equivalence in the sense of `GraphMap.IsHomotopyEquiv` has a homotopy
+inverse.** The inverse sends a vertex `x` to a vertex `v x` whose image is joined to `x` by a path
+`δ x` (`exists_path_vmap`), and an edge `e` to a path whose image is `δ(ι e) · e · δ(τ e)⁻¹`. -/
+theorem toPathMap_isHomotopyEquiv (f : GraphMap G) (hf : f.IsHomotopyEquiv) :
+    f.toPathMap.IsHomotopyEquiv := by
+  choose vx δ hδ using f.exists_path_vmap hf
+  have hedge : ∀ e : G.E, ∃ p, G.IsPath (vx (G.src e)) (vx (G.tgt e)) p ∧
+      FreeGroup.mk (f.mapPath p) =
+        FreeGroup.mk (δ (G.src e) ++ [(e, true)] ++ FreeGroup.invRev (δ (G.tgt e))) := by
+    intro e
+    refine exists_preimage_of_isHomotopyEquiv hf (Graph.isPath_append.mpr ⟨G.tgt e,
+      Graph.isPath_append.mpr ⟨G.src e, hδ _, ?_⟩, Graph.isPath_invRev (hδ _)⟩)
+    simp [Graph.start, Graph.finish]
+  choose P hP using hedge
+  let g : PathMap G G := { vmap := vx, emap := P, isPath := fun e => (hP e).1 }
+  -- `f ∘ g ≃ id` via `δ`
+  have hfg : ∀ e : G.E, FreeGroup.mk ((f.toPathMap.comp g).emap e) * FreeGroup.mk (δ (G.tgt e)) =
+      FreeGroup.mk (δ (G.src e)) * FreeGroup.mk ((PathMap.id G).emap e) := by
+    intro e
+    change FreeGroup.mk (f.mapPath (P e)) * _ = _
+    rw [(hP e).2, ← FreeGroup.mul_mk, ← FreeGroup.mul_mk, ← FreeGroup.inv_mk]
+    simp only [PathMap.id]
+    group
+  have hvert : ∀ v : G.V, ∃ q, G.IsPath (vx (f.vmap v)) v q ∧
+      FreeGroup.mk (f.mapPath q) = FreeGroup.mk (δ (f.vmap v)) :=
+    fun v => exists_preimage_of_isHomotopyEquiv hf (hδ _)
+  choose Q hQ using hvert
+  refine ⟨g, ⟨Q, fun v => (hQ v).1, fun e => ?_⟩, ⟨δ, hδ, hfg⟩⟩
+  -- `g ∘ f ≃ id` via `Q`: compare `f`-images and use faithfulness
+  have hm := f.isPath e
+  have hgm : G.IsPath (vx (f.vmap (G.src e))) (vx (f.vmap (G.tgt e))) (g.mapPath (f.emap e)) :=
+    g.isPath_mapPath hm
+  have hl₁ : G.IsPath (vx (f.vmap (G.src e))) (G.tgt e) (g.mapPath (f.emap e) ++ Q (G.tgt e)) :=
+    Graph.isPath_append.mpr ⟨_, hgm, (hQ _).1⟩
+  have hl₂ : G.IsPath (vx (f.vmap (G.src e))) (G.tgt e) (Q (G.src e) ++ [(e, true)]) :=
+    Graph.isPath_append.mpr ⟨_, (hQ _).1, by simp [Graph.start, Graph.finish]⟩
+  have key := faithful_of_isHomotopyEquiv hf hl₁ hl₂ ?_
+  · rw [← FreeGroup.mul_mk, ← FreeGroup.mul_mk] at key
+    exact key
+  -- the two `f`-images agree
+  have nat := PathMap.Homotopic.mk_mapPath_of δ hfg hm
+  rw [PathMap.mk_mapPath_id] at nat
+  have hcomp : FreeGroup.mk (f.mapPath (g.mapPath (f.emap e))) =
+      FreeGroup.mk ((f.toPathMap.comp g).mapPath (f.emap e)) := by
+    rw [PathMap.mk_comp_mapPath, PathMap.mk_mapPath, mk_toPathMap_mapPath, PathMap.mk_mapPath]
+  have happ : ∀ l₁ l₂ : List G.Letter, f.mapPath (l₁ ++ l₂) = f.mapPath l₁ ++ f.mapPath l₂ := by
+    intro l₁ l₂; simp [GraphMap.mapPath]
+  rw [happ, happ, ← FreeGroup.mul_mk, ← FreeGroup.mul_mk, hcomp, (hQ _).2,
+    (hQ _).2, nat]
+  have : FreeGroup.mk (f.mapPath [(e, true)]) = FreeGroup.mk (f.emap e) := by
+    simp [mapPath, letterImage]
+  rw [this]
+
+/-- **Homotopy equivalence, two ways.** A self-map is a homotopy equivalence in the sense of
+`GraphMap.IsHomotopyEquiv` (bijective on reduced paths) iff it has a homotopy inverse. -/
+theorem isHomotopyEquiv_iff_toPathMap (f : GraphMap G) :
+    f.IsHomotopyEquiv ↔ f.toPathMap.IsHomotopyEquiv :=
+  ⟨f.toPathMap_isHomotopyEquiv, f.isHomotopyEquiv_of_toPathMap⟩
 
 end GraphMap
 

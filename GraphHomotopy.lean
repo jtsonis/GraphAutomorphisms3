@@ -27,7 +27,7 @@ it rel endpoints, and pull the image of a vertex across an edge) are special cas
 * `PathMap.Homotopic.comp_left`, `PathMap.Homotopic.comp_right`
 * `PathMap.Homotopic.mk_mapPath`: naturality along every path
 * `PathMap.homotopic_tighten`, `PathMap.homotopic_conj`: Lyman's moves
-* `GraphMap.isHomotopyEquiv_iff_toPathMap`: a self-map is a homotopy equivalence in the sense of
+* `GraphMap.isHomotopyEquiv`: a self-map is a homotopy equivalence in the sense of
   `GraphMap.IsHomotopyEquiv` (bijective on reduced paths) iff it has a homotopy inverse
   (`GraphMap.isHomotopyEquiv_of_toPathMap`, `GraphMap.toPathMap_isHomotopyEquiv`)
 -/
@@ -439,7 +439,7 @@ theorem toPathMap_isHomotopyEquiv (f : GraphMap G) (hf : f.IsHomotopyEquiv) :
 
 /-- **Homotopy equivalence, two ways.** A self-map is a homotopy equivalence in the sense of
 `GraphMap.IsHomotopyEquiv` (bijective on reduced paths) iff it has a homotopy inverse. -/
-theorem isHomotopyEquiv_iff_toPathMap (f : GraphMap G) :
+theorem isHomotopyEquiv (f : GraphMap G) :
     f.IsHomotopyEquiv ↔ f.toPathMap.IsHomotopyEquiv :=
   ⟨f.toPathMap_isHomotopyEquiv, f.isHomotopyEquiv_of_toPathMap⟩
 

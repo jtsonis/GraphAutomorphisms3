@@ -1801,6 +1801,8 @@ function permutesVmaps(pi) {
                                           two edges to a second vertex)
      barbell2 (k ≥ 1)  Barbell2.lean      λ* = largest root of x²ᵏ⁺¹ − x²ᵏ − 1 (k loops at each of two
                                           vertices, two edges between them)
+     barbell1 (k ≥ 2)  Barbell1.lean      λ* = largest root of x²ᵏ⁺¹ − x²ᵏ − x² − 1 (k loops at each of
+                                          two vertices, one edge between them)
    The minimizing map from the Lean file is transported to the user's labelling and orientation
    and then re-verified here exactly (graph map, train track, irreducible, homotopy equivalence,
    Perron root equal to the stated root).  If any check fails, the exhaustive search runs instead.
@@ -1852,6 +1854,17 @@ function theoremCase(g) {
       return { file: 'Barbell2.lean', path: 'Proven%20Examples/Barbell2.lean',
                family: 'barbell ' + k + '(0-0) 0-1 0-1 ' + k + '(1-1)', poly: poly2,
                phi: [1, 0], paths: p2, sigma: [0, 1], tau: loops0.concat(loops1, stems), flip: f2 };
+    }
+    if (stems.length === 1 && loops0.length >= 2 && loops0.length === loops1.length) {   /* barbell1: one stem */
+      var k1 = loops0.length, p1 = [], f1 = [], s1 = 2 * k1;   /* Lean edges: Aᵢ = 0…k−1, Bᵢ = k…2k−1, S = 2k */
+      for (e = 0; e < k1; e++) { p1.push([2 * (k1 + e)]); f1.push(0); }                                    /* Aᵢ ↦ Bᵢ */
+      for (e = 0; e < k1; e++) { p1.push(e + 1 < k1 ? [2 * (e + 1)] : [1, 2 * s1, 2 * k1, 2 * s1 + 1]); f1.push(0); } /* Bᵢ ↦ Aᵢ₊₁, Bₖ₋₁ ↦ Ā₀ S B₀ S̄ */
+      p1.push([2 * s1 + 1, 0]);                                         /* S ↦ S̄ A₀ */
+      f1.push(g.src[stems[0]] === 0 ? 0 : 1);
+      var poly1 = [-1n, 0n, -1n]; for (e = 3; e < 2 * k1; e++) poly1.push(0n); poly1.push(-1n, 1n);   /* x^(2k+1) − x^(2k) − x² − 1 */
+      return { file: 'Barbell1.lean', path: 'Proven%20Examples/Barbell1.lean',
+               family: 'barbell ' + k1 + '(0-0) 0-1 ' + k1 + '(1-1)', poly: poly1,
+               phi: [1, 0], paths: p1, sigma: [0, 1], tau: loops0.concat(loops1, stems), flip: f1 };
     }
   }
   if (g.nv === 4 && n === 6 && noLoops) {

@@ -18,9 +18,9 @@ is the root `> 1` of
 * `x^(2n+1) - x^(2n) - x² - 1` for `barbell1 n` (`n ≥ 2`),
 * `x^(2n+1) - x^(2n) - 1` for `barbell2 n` (`n ≥ 1`).
 
-The exhaustive search finds these values to be the minimum for `n ≤ 4` (README §18). For `barbell2`
-the matching lower bound, for every `n ≥ 1`, is proved in `Barbell2.lean`
-(`Barbell.barbell2_min_stretchFactor`); for `barbell1` it is open.
+The exhaustive search finds these values to be the minimum for `n ≤ 4` (README §18). The matching
+lower bounds, for every `n`, are proved in `Barbell1.lean` (`Barbell.barbell1_min_stretchFactor`)
+and `Barbell2.lean` (`Barbell.barbell2_min_stretchFactor`).
 
 ## Main statements
 

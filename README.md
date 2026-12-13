@@ -133,7 +133,14 @@ only to *propose* a pruning step; each proposal is then confirmed exactly.
   line is one vertex map, written `a->b;` for every vertex a, e.g. `0->0;1->1;` or `0->1;1->0;`
   (spaces allowed, final `;` optional). The page checks each line against the current graph: every
   vertex mapped exactly once, and only to vertices of the graph. It then lists the maps or names
-  the first error by line. Duplicate lines are ignored. The search does not use these maps yet.
+  the first error by line. Duplicate lines are ignored.
+  While the box is open and not empty, **Compute λ\*** searches only maps whose vertex map is one
+  of the lines (an invalid line blocks the run), and the result is the least stretch factor among
+  those maps, not over all maps. A red box above the result says so. No theorem shortcut is applied,
+  since the theorems of §4 are about all maps, so there is no "Proof in … on GitHub" banner.
+  Instead, the exhaustive search runs and counts the maps attaining the minimum. The cases that
+  rule out every map (tree, rank 1, barbell, a vertex of valence 1) still answer at once.
+  Closing the box returns to the unrestricted search; the text is kept.
 * The info line shows the number of vertices and edges, connectivity, and the rank r = E − V + 1
   (π₁ = F_r). It flags vertices of valence < 3 (valence counts edge ends, so a loop counts twice)
   and warns when there are more than 12 edges.
@@ -172,7 +179,7 @@ recognised for up to 30 edges and 30 vertices.
 | Rank 1 | E − V + 1 = 1 | π₁ ≅ ℤ: every automorphism is ±1, so the stretch factor is 1; there is no expanding map |
 | Rank-2 barbell | 2 vertices, a loop at each, one edge between them | the page states that it carries no irreducible expanding train-track homotopy equivalence (λ\* = NaN). There is no Lean proof of this in the repository. |
 | A vertex of valence 1 | `leafVertex` | λ\* = NaN. The page shows the proof: a reduced path crosses the edge e at that vertex at most twice (only as its first or last edge), so (M^k)_{e′e} ≤ 2 for every k. An irreducible M with Perron eigenvalue λ > 1 and a positive left eigenvector w would give λ^k w_e ≤ 2Σw, which is impossible. |
-| **Proved case** | `theoremCase` | see below |
+| **Proved case** | `theoremCase` (skipped when the vertex-map box restricts the search, §2) | see below |
 
 **Proved cases.** These graphs have a theorem in this repository giving λ\*:
 
@@ -456,6 +463,13 @@ permutes M's rows and columns together.
     U = σ⁻¹{positions above the top bit of Z_p} is stored with it (`symWU`, from the table
     `symSuf`), and that case costs one test `S & U`. It changes no decision, only how fast it is
     reached. On the 11-edge graph above it cut the λ < 1.15 pass from 2.1 s to 0.8 s.
+* **Vertex-map lists.** Conjugating f by an automorphism with vertex permutation π turns its vertex
+  map φ into πφπ⁻¹. When the search is restricted to a list of vertex maps (§2), `listAut` keeps
+  only the automorphisms whose π permutes the list (`permutesVmaps`). These form a subgroup, and so
+  does their image in the edge permutations, so the orbit counting above stays exact. Check: on
+  `0-1 0-1 0-1`, `0-0 0-1 0-1 1-1` and `0-1 1-2 2-0 0-0`, the searches for each single vertex map
+  together give the unrestricted λ\* and its map count, and listing every vertex map gives the
+  unrestricted result.
 
 ### 7.10 Mod-2 homology test (leaf matrices)
 
@@ -483,7 +497,10 @@ consistency on all rows.
 the mod-2 test fails, or if the vertex-map domains become empty. Then:
 
 1. **Vertex maps** (`phis`): every φ in the propagated domains, consistent with every row's pair
-   mask.
+   mask (`phiLeaf`). With a vertex-map list (§2) the leaf tries only the listed φ that lie in the
+   domains. The domains then start from the union of the listed images at each vertex, not from all
+   vertices (`vmDom`, used by `propagate` and as `domAt[0]`). That is a superset of what the listed
+   maps use, so every domain-based prune stays sound.
 2. **Paths** (`realizeRow`, `dfsPath`): for each edge, every reduced path from φ(src) to φ(tgt)
    crossing each edge exactly M[i][j] times (depth-first, never taking a letter followed by its
    inverse).

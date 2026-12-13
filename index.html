@@ -53,6 +53,7 @@
   details { margin-top: 10px; }
   .proofbox { background: #eef4ea; border: 1px solid #b9d3ad; color: #2d5a1f; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-weight: 600; }
   .proofbox a { color: inherit; }
+  .vmbox { background: #fdf0ee; border: 1px solid #e8b4ad; color: #7a2418; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
   summary { cursor: pointer; color: var(--accent); }
   .small { font-size: 13px; color: var(--muted); }
 </style>
@@ -95,7 +96,8 @@
     <div id="advancedPanel" hidden>
       <label for="vmaps" class="small">Vertex maps: one per line, each vertex a written as
         <span class="mono">a-&gt;b;</span> (e.g. <span class="mono">0-&gt;1;1-&gt;0;</span>). Every vertex must
-        be mapped. The search does not use these yet.</label>
+        be mapped. While this box is open and not empty, the search uses only maps whose vertex map is one of these
+        lines, and no theorem shortcut is applied.</label>
       <textarea id="vmaps" spellcheck="false" placeholder="e.g. 0->1;1->0;"></textarea>
       <div id="vmapMsg"></div>
     </div>
@@ -496,6 +498,7 @@ var pm, supl, Pc;                /* pair masks: pm[S*NV+u] = {w : S connected, c
                                     S-degree 1 is u or w} (see buildPairMasks) */
 var succm, posI, posJ, npos;
 var phidom, phi, domScratch, ppScratch;
+var vmList = null, vmKeys = null, vmDom;   /* the vertex maps the user allowed (null: all), and their union per vertex */
 var lettersFrom;                 /* lettersFrom[v] = letters d starting at v (d = 2e forward, 2e+1 backward) */
 var rp, choice, cnt, curPath;
 var treeEdge, genOf, rootPath;
@@ -1151,7 +1154,7 @@ function postProgress() {
 
 /* arc consistency of the vertex-map CSP over rows 0..nr-1 */
 function propagate(nr, dom) {
-  for (var v = 0; v < NV; v++) dom[v] = ALLV;
+  for (var v = 0; v < NV; v++) dom[v] = vmDom[v];
   var ch = true;
   while (ch) {
     ch = false;
@@ -1514,16 +1517,24 @@ function leaf() {
   if (!mod2Independent()) { stats.mod2++; return; }
   if (!propagate(NE, phidom)) return;
   leafSt = { rho: null, aboveCap: false, ver: -1, cmp: 0, counted: false };
-  phis(0);
+  if (vmList) {                                   /* only the vertex maps the user gave */
+    for (var q = 0; q < vmList.length; q++) {
+      var ok = true;
+      for (var v = 0; v < NV; v++) if (!((phidom[v] >> vmList[q][v]) & 1)) { ok = false; break; }
+      if (!ok) continue;
+      for (var v2 = 0; v2 < NV; v2++) phi[v2] = vmList[q][v2];
+      phiLeaf();
+    }
+  } else phis(0);
 }
 function phis(v) {
-  if (v === NV) {
-    for (var r = 0; r < NE; r++) if (!((Pc[r * NV + phi[src[r]]] >> phi[tgt[r]]) & 1)) return;
-    for (var i = 0; i < NE; i++) if (!realizeRow(i)) return;
-    combos(0);
-    return;
-  }
+  if (v === NV) { phiLeaf(); return; }
   for (var u = 0; u < NV; u++) if ((phidom[v] >> u) & 1) { phi[v] = u; phis(v + 1); }
+}
+function phiLeaf() {             /* φ is set: the maps with this vertex map and transition matrix A */
+  for (var r = 0; r < NE; r++) if (!((Pc[r * NV + phi[src[r]]] >> phi[tgt[r]]) & 1)) return;
+  for (var i = 0; i < NE; i++) if (!realizeRow(i)) return;
+  combos(0);
 }
 function combos(e) {
   if (e === NE) {
@@ -1580,6 +1591,16 @@ function setThresholdFromBest() {
 function setupGraph(g, searchTables) {
   NV = g.nv; NE = g.src.length; src = g.src.slice(); tgt = g.tgt.slice();
   ALLV = (1 << NV) - 1; R = NE - NV + 1;
+  /* g.vmaps (optional): the search keeps only maps whose vertex map is in this list.  Every pruning
+     test reasons about the vertex domains, and starting them at the union of the allowed images
+     (a superset of what the allowed maps use) keeps every test sound; the leaf tries exactly the
+     allowed maps.  buildSymmetry keeps only the automorphisms that permute the allowed maps. */
+  vmDom = new Int32Array(NV);
+  if (g.vmaps && g.vmaps.length) {
+    vmList = g.vmaps.map(function (m) { return Int32Array.from(m); });
+    vmKeys = new Set(g.vmaps.map(function (m) { return m.join(','); }));
+    for (var q = 0; q < vmList.length; q++) for (var v0 = 0; v0 < NV; v0++) vmDom[v0] |= 1 << vmList[q][v0];
+  } else { vmList = null; vmKeys = null; vmDom.fill(ALLV); }
   A = []; for (var i = 0; i < NE; i++) A.push(new Int32Array(NE));
   Af = new Float64Array(NE * NE);
   if (searchTables) { buildPairMasks(); buildSymmetry(); }
@@ -1671,6 +1692,7 @@ function buildPairMasks() {
   succm = new Int32Array(NE); posI = new Int32Array(NE * NE); posJ = new Int32Array(NE * NE);
   anReach = []; anRB = []; domAt = [];
   for (var d2 = 0; d2 <= NE; d2++) { anReach.push(new Int32Array(NE)); anRB.push(new Int32Array(NE)); domAt.push(new Int32Array(NV).fill((1 << NV) - 1)); }
+  domAt[0].set(vmDom);
   anTo = new Int32Array(NE + 1); anOut = new Int32Array(NE + 1); anOk = new Int32Array(NE + 1); anCov = new Int32Array(NE + 1);
   incRows = []; for (var v2 = 0; v2 < NV; v2++) incRows.push([]);
   for (var e3 = 0; e3 < NE; e3++) { incRows[src[e3]].push(e3); if (tgt[e3] !== src[e3]) incRows[tgt[e3]].push(e3); }
@@ -1737,6 +1759,7 @@ function listAut(k) {
     if (abort) return;
     if (++steps > SYM_STEPS) { abort = true; return; }
     if (e === NE) {
+      if (vmKeys && !permutesVmaps(pi)) return;
       var key = sig.join(',');
       if (!seen.has(key)) { seen.add(key); perms.push(Array.from(sig)); if (perms.length > SYM_MAX) abort = true; }
       return;
@@ -1756,6 +1779,17 @@ function listAut(k) {
   }
   go(0);
   return abort ? null : perms;
+}
+/* With allowed vertex maps: conjugating f by an automorphism with vertex permutation π gives a map
+   with vertex map πφπ⁻¹, so the symmetry argument of buildSymmetry needs π to permute the allowed
+   maps.  The edge permutations of such automorphisms form a group (the image of a subgroup). */
+function permutesVmaps(pi) {
+  var psi = new Array(NV);
+  for (var q = 0; q < vmList.length; q++) {
+    for (var v = 0; v < NV; v++) psi[pi[v]] = pi[vmList[q][v]];
+    if (!vmKeys.has(psi.join(','))) return false;
+  }
+  return true;
 }
 
 /* ------------------------------------------------------------------ proved cases
@@ -1927,7 +1961,7 @@ function run(msg) {
   var leaf = leafVertex(g);
   if (leaf >= 0) { post({ type: 'done', kind: 'leaf', vertex: leaf }); return; }
   charCache = new Map();
-  if (mode !== 'search' && g.src.length <= 30 && g.nv <= 30) {
+  if (mode !== 'search' && !(g.vmaps && g.vmaps.length) && g.src.length <= 30 && g.nv <= 30) {   /* theorems cover all vertex maps */
     setupGraph(g, false);
     if (tryTheorem(g)) return;
   }
@@ -2398,7 +2432,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     if (r.error) { vmapMsg.innerHTML = '<span class="err">' + esc(r.error) + '</span>'; return; }
     vmapMsg.innerHTML = '<span class="okc">' + r.maps.length + ' vertex map' + (r.maps.length === 1 ? '' : 's') + '</span>' +
       (r.duplicates ? ' (' + r.duplicates + ' duplicate line' + (r.duplicates === 1 ? '' : 's') + ' ignored)' : '') + ': ' +
-      r.maps.map(function (phi) { return phi.map(function (b, a) { return 'v' + a + '↦v' + b; }).join(' '); }).join(' · ');
+      vmDesc(r.maps);
   }
 
   function el(name, attrs, parent) {
@@ -2549,6 +2583,11 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     var g = currentGraph();
     if (!g.nv || !g.src.length) { out.innerHTML = '<p class="err">Enter a graph first.</p>'; return; }
     if (!isConnected(g)) { out.innerHTML = '<p class="err">The graph is not connected.</p>'; return; }
+    if (!advPanel.hidden && vmapsTa.value.trim()) {  /* the search over the given vertex maps only */
+      var vr = parseVmaps(vmapsTa.value, g.nv);
+      if (vr.error) { checkVmaps(); out.innerHTML = '<p class="err">Vertex maps: ' + esc(vr.error) + '</p>'; return; }
+      g.vmaps = vr.maps;
+    }
     runningGraph = g; lastPassDone = null;
     logEl.innerHTML = ''; logWrap.style.display = 'none';
     out.innerHTML = '<p class="small">Searching…</p>';
@@ -2568,10 +2607,14 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     if (!worker) return;
     finishRun();
     var s = '<p class="note"><b>Stopped by the user.</b> No result.</p>';
-    if (lastPassDone) s += '<p>Certified so far: <b>no valid map has stretch factor &lt; ' + lastPassDone + '</b>.</p>';
+    if (lastPassDone) s += '<p>Certified so far: <b>no valid map' + vmWith() + ' has stretch factor &lt; ' + lastPassDone + '</b>.</p>';
     out.innerHTML = s;
     statusEl.textContent += '\nstopped.';
   });
+  function vmWith() { return runningGraph && runningGraph.vmaps ? ' with the given vertex maps' : ''; }
+  function vmDesc(maps) {
+    return maps.map(function (phi) { return phi.map(function (b, a) { return 'v' + a + '↦v' + b; }).join(' '); }).join(' · ');
+  }
   function finishRun() {
     if (worker) { worker.terminate(); worker = null; }
     stopTimer(); setRunning(false);
@@ -2588,9 +2631,9 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
       logLine('λ &lt; ' + m.cap + ': valid map with λ ≈ ' + m.value.toFixed(9));
     } else if (m.type === 'passdone') {
       lastPassDone = m.info.cap;
-      logLine('λ &lt; ' + m.info.cap + ': no valid map (' + m.info.nodes.toLocaleString() + ' nodes, ' + m.info.tt.toLocaleString() +
+      logLine('λ &lt; ' + m.info.cap + ': no valid map' + vmWith() + ' (' + m.info.nodes.toLocaleString() + ' nodes, ' + m.info.tt.toLocaleString() +
               ' irreducible train tracks, none a homotopy equivalence) — <span class="okc">certified</span>');
-      out.innerHTML = '<p class="small">Searching… certified so far: no valid map has λ &lt; ' + m.info.cap + '.</p>';
+      out.innerHTML = '<p class="small">Searching… certified so far: no valid map' + vmWith() + ' has λ &lt; ' + m.info.cap + '.</p>';
     } else if (m.type === 'note') {
       logLine(esc(m.message));
     } else if (m.type === 'error') {
@@ -2651,6 +2694,12 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     }
     var ex = m.example, n = g.src.length;
     var h = '';
+    if (g.vmaps) {
+      h += '<div class="vmbox"><b>Restricted search.</b> Only maps whose vertex map is ' +
+           (g.vmaps.length === 1 ? '' : 'one of ') + '<span class="mono">' + esc(vmDesc(g.vmaps)) + '</span> were searched. ' +
+           'Here λ* is the least stretch factor of a valid map with ' + (g.vmaps.length === 1 ? 'this vertex map' : 'one of these vertex maps') +
+           '; the least over all maps may be smaller.</div>';
+    }
     if (m.kind === 'theorem') {
       h += '<div class="proofbox">Proof in <a href="https://github.com/jtsonis/GraphAutomorphisms3/blob/main/' + m.path +
            '" target="_blank" rel="noopener">' + m.file + '</a> on GitHub.</div>';

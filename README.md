@@ -13,7 +13,7 @@ the **minimal stretch factor λ\*** of Γ: the least Perron root of the transiti
 irreducible, expanding train-track map f : Γ → Γ that is a homotopy equivalence. It reports λ\*
 exactly, counts the maps and transition matrices that attain it, and shows one such map. The `.lean`
 files are a Lean 4 / Mathlib development. They prove the matrix facts the search relies on, and they
-prove λ\* outright for three families of graphs.
+prove λ\* outright for four families of graphs (roses, onions, K₄ and bouquets).
 
 This README describes every part of `index.html`: the user interface, the cases settled without a
 search, the exhaustive search and every pruning rule in it, the exact arithmetic, the parallel
@@ -54,14 +54,18 @@ two or three rows (§7.8).
 ◆ **Leaf tests**: mod-2 homology, exact path realisation, the train-track turn closure, and Stallings
 folding for homotopy equivalence (§7.10, §9).
 
-◆ **Proved cases**: roses, onions and K₄ are answered from the Lean theorems, re-verified on the
-user's graph (§4).
+◆ **Proved cases**: roses, onions, K₄ and bouquets are answered from the Lean theorems, re-verified
+on the user's graph (§4).
 
 ◆ **Probes and skipped passes**: a cheap search over small entry sums seeds each pass with a good
 upper bound, and makes redundant passes unnecessary (§12).
 
 ◆ **Parallel search**: units and chunks across all cores, with the same result as the sequential
 search (§13).
+
+◆ **Proof techniques for closed forms**: unimodular abelianization, the vertex-collapse case split,
+entry-sum classification, valence-two balance and collapse, folding, and forbidden characteristic
+polynomials (§17).
 
 ---
 
@@ -83,6 +87,8 @@ search (§13).
 14. [Output and messages](#14-output-and-messages)
 15. [The Lean files](#15-the-lean-files)
 16. [Code map of `index.html`](#16-code-map-of-indexhtml)
+17. [Proof techniques for closed forms](#17-proof-techniques-for-closed-forms)
+18. [Conjectures: the generalized barbell](#18-conjectures-the-generalized-barbell)
 
 ---
 
@@ -667,3 +673,71 @@ arithmetic at run time.
 | 1874–1967 | `run`, passes, `probeSeed`, `seedPass`, `runPasses` |
 | 1968–2218 | Parallel search: `helperSetup`, `runChunk`, `runParallel`; `finish`; worker message handler |
 | 2220–end | Page script: graph editor, search control, rendering of results |
+
+## 17. Proof techniques for closed forms
+
+The closed-form theorems (§4) share a small set of techniques. Each is listed with where it is
+proved and where it is used.
+
+* **Unimodular abelianization** (rose, onion). A homotopy equivalence acts on H₁(Γ; ℤ) by an
+  element of GL(ℤ). The signed matrix A (`GraphMap.signedMatrix`) satisfies |A| ≤ M entrywise and
+  A ≡ M (mod 2), and its restriction to the cycle space is unimodular (`GraphMap.cycles_bijOn`).
+  On the rose the cycle space is all of ℤ^E, so det A = ±1. On a graph with two vertices,
+  ℤ^E/H₁ ≅ ℤ and det A = (±1)·c, where c = ±1 if the vertex map is a bijection and c = 0 if it
+  sends both vertices to one.
+* **Vertex-collapse case split** (onion). If both vertices go to one vertex, every edge goes to a
+  nontrivial closed path. In a bipartite graph such a path has even length, so every row sum is at
+  least 2 and λ ≥ 2 (`onion_two_le_perronRoot_of_collapse`). Otherwise det A = ±1
+  (`onion_isUnit_det`). Neither case assumes the other.
+* **Entry-sum classification with Ham–Song** (onion, K₄). Ham–Song gives |M| − (n − 1) ≤ λⁿ, so
+  only finitely many entry sums can beat a candidate. Those are classified by hand (onion,
+  `entrySum_classification`) or by a kernel-checked enumeration (K₄).
+* **Valence-two balance and collapse** (bouquet; general form in
+  `BestvinaHandel/ValenceTwoWeights.lean`). A reduced path crosses the two edges a, b at a
+  valence-two vertex equally often, up to 2 (`abs_crossDiff_le_two`). For a train track every
+  fᵏ(e) is reduced, so the columns a, b of every Mᵏ differ by at most 2, and the left Perron
+  eigenvector has w_a = w_b (`left_eigen_eq_of_bounded_diff`). Collapsing b into a (add row b to
+  row a, drop column b) then keeps λ with a positive left eigenvector (`perronRoot_collapse`). On
+  the bouquet this lands on the rose of the same rank. There it either has an irreducible
+  collapsed matrix, so the rose theorem applies, or it has a proper class carrying λ, so Ham–Song
+  applies.
+* **Path-level fields in matrix-level statements** (bouquet). A matrix-level statement quantifies
+  over matrices, not maps, so it must keep enough path information. Without the field `balanced`,
+  the bouquet's matrix-level lower bound is false: for n = 1 there is a counterexample with
+  λ ≈ 1.5214 < φ, the root of x³ − x − 2 (see `Bouquet.lean`). The field holds for every train
+  track by the balance lemma above.
+* **Folding equal images** (Bestvina–Handel Lemma 1.15, `BestvinaHandel/Fold.lean`). Suppose two
+  edges have a common initial vertex, different terminal vertices and the same image. Folding them
+  gives a map whose matrix lumps the two equal rows, with the same Perron root. Example: the
+  bouquet minimizer sends S₁ and L₀ to the same path, and folds onto the rose minimizer. So its
+  characteristic polynomial is x·(xⁿ⁺¹ − x − 1), and the factor x is the zero eigenvalue of the
+  repeated row (det A = det M = 0, both vertices to one).
+* **Forbidden characteristic polynomials** (`Bouquet.charpoly_ne_of_lt`). The Perron root is a root
+  of the characteristic polynomial (`charpoly_eval_perronRoot`). Suppose λ\* is the root of
+  x^N − r(x). Then no valid matrix has characteristic polynomial x^N − q(x) with q(x) < r(x) for
+  x > 1. For the bouquet this rules out x^(n+2) − 2, x^(n+2) − x − 1, x^(n+2) − 2x and
+  x^(n+2) − x² − 1.
+
+## 18. Conjectures: the generalized barbell
+
+Let B(p, q, m) be the graph with vertices 0 and 1, p loops at 0, q loops at 1 and m edges from 0 to
+1. It has E = p + q + m edges and rank E − 1. Special cases:
+* B(1, 1, 1) is the barbell, with λ\* = NaN.
+* B(p, 0, 2) is the bouquet.
+* B(0, 0, m) is the onion.
+* B(p, 0, 1) has a leaf, so λ\* = NaN.
+
+The exhaustive search was run on every B(p, q, m) with E ≤ 8 and p ≥ q (the cases with q > p are
+the same graphs with the two vertices swapped), and on nine further cases with E = 9 or 10. All the
+values below agree with that data; none is proved.
+
+* **Balanced case.** Suppose p + q ≥ 1, |p − q| ≤ 1, m ≥ 2 if q = 0, and not both m = 1 and
+  p = q. Then λ\* is the largest root of x^E − x^(E−m) − x − 1. This was checked on 32 graphs, 8 of
+  them predicted before the search was run. For p = 1, q = 0 the polynomial is x^(m+1) − 2x − 1, the onion with m + 1
+  edges.
+* **m = 1, p = q ≥ 2.** λ\* is the largest root of x^E − x^(E−1) − x² − 1. Checked for p = 2, 3, 4.
+* **m = 1, q = 1, p ≥ 2.** λ\* is the largest root of x^(p+1) − 2x − 1, the onion polynomial.
+  Checked for p = 2, …, 6.
+* **Unbalanced cases** have no single pattern. λ\* is not monotone in the rank: B(3, 1, 2) has
+  λ\* ≈ 1.4253, more than B(2, 1, 2) with λ\* ≈ 1.3803. Some coincidences hold, for example
+  B(2, 0, m) and B(1, 1, m) have the same λ\* for m = 3, …, 6.

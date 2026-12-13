@@ -31,7 +31,10 @@ The vertex map either permutes the two vertices or collapses them.
 * **Collapsing** to a vertex `c`. Every image is a closed path at `c`, so far loops (the loops not
   at `c`) occur only in images with at least two stem letters. Since `f` is a homotopy equivalence,
   the images of at least `n + 1` edges contain stem letters (a rank count on `H₁`). This gives entry
-  sum at least `4n + 3`, and Ham–Song gives `λ^(2n+2) ≥ 2n + 2 ≥ stretch2 n ^ (2n+2)`.
+  sum at least `4n + 3`, and Ham–Song gives `λ^(2n+2) ≥ 2n + 2 ≥ stretch2 n ^ (2n+2)` for `n ≥ 2`.
+  For `n = 1` Ham–Song settles the case of three or more such edges; with exactly two (the near loop
+  `L` and one more edge `x`), an explicit test vector (`1` on `L`, `μ⁻¹` on the edges going to `L`,
+  `μ⁻² Q` on `x`) gives `λ ≥ stretch2 1` (`lower_one_collapse`).
 -/
 
 namespace Barbell
@@ -378,11 +381,12 @@ lemma card_stemRows (hf : f.IsHomotopyEquiv) {c : Bool}
   rw [h1, Fintype.card_coe, hK] at h3
   exact h3.trans (h4.trans h5)
 
-/-- In the collapsing case the entry sum is at least `4n + 3`. -/
-lemma entrySum_ge (hf : f.IsIrreducibleTrainTrack) {c : Bool}
+/-- In the collapsing case the entry sum is at least `3n + 2` plus the number of edges whose
+image has a stem letter. -/
+lemma entrySum_ge_card (hf : f.IsIrreducibleTrainTrack) {c : Bool}
     (hc : ∀ e, (barbellGraph n 2).IsPath c c (f.emap e)) :
-    4 * n + 3 ≤ matrixEntrySum f.transitionMatrix := by
-  have hX := card_stemRows hf.homotopyEquiv hc
+    3 * n + 2 + (Finset.univ.filter fun e => stems (f.emap e) ≠ 0).card ≤
+      matrixEntrySum f.transitionMatrix := by
   have hF := sum_farCount hf.irreducible c
   have hlen : ∑ e, (1 + farCount f c e + (if stems (f.emap e) = 0 then 0 else 1)) ≤
       ∑ e, (f.emap e).length := Finset.sum_le_sum fun e _ => length_ge hc e
@@ -398,6 +402,14 @@ lemma entrySum_ge (hf : f.IsIrreducibleTrainTrack) {c : Bool}
         (Finset.univ.filter fun e => stems (f.emap e) ≠ 0).card := by
     rw [Finset.sum_add_distrib, Finset.sum_add_distrib, hcard, Finset.sum_const,
       Finset.card_univ, card_E, smul_eq_mul, mul_one]
+  omega
+
+/-- In the collapsing case the entry sum is at least `4n + 3`. -/
+lemma entrySum_ge (hf : f.IsIrreducibleTrainTrack) {c : Bool}
+    (hc : ∀ e, (barbellGraph n 2).IsPath c c (f.emap e)) :
+    4 * n + 3 ≤ matrixEntrySum f.transitionMatrix := by
+  have := entrySum_ge_card hf hc
+  have := card_stemRows hf.homotopyEquiv hc
   omega
 
 end Two
@@ -478,17 +490,316 @@ lemma stretch2_pow_le (hn : 2 ≤ n) : stretch2 n ^ (2 * n + 2) ≤ 2 * n + 2 :=
 
 end Real
 
+/-! ## One loop on each side -/
+
+lemma closed_of_collapse (f : GraphMap (barbellGraph n 2)) (hφ : f.vmap false = f.vmap true)
+    (e : (barbellGraph n 2).E) :
+    (barbellGraph n 2).IsPath (f.vmap false) (f.vmap false) (f.emap e) := by
+  have hv : ∀ b, f.vmap b = f.vmap false := fun b => by cases b <;> simp [hφ]
+  have := f.isPath e
+  rwa [hv, hv (Graph.tgt _ e)] at this
+
+
+section One
+
+/-- The loop at `c` when `n = 1`. -/
+def nearL (c : Bool) : (barbellGraph 1 2).E := Sum.inl (if c then Sum.inr 0 else Sum.inl 0)
+/-- The loop away from `c` when `n = 1`. -/
+def farF (c : Bool) : (barbellGraph 1 2).E := Sum.inl (if c then Sum.inl 0 else Sum.inr 0)
+
+lemma edge_cases (c : Bool) (e : (barbellGraph 1 2).E) :
+    e = nearL c ∨ e = farF c ∨ e = S 0 ∨ e = S 1 := by
+  rcases e with (i | i) | j
+  · fin_cases i; cases c <;> simp [nearL, farF]
+  · fin_cases i; cases c <;> simp [nearL, farF]
+  · fin_cases j <;> simp
+
+lemma sum_four (c : Bool) {M : Type*} [AddCommMonoid M] (g : (barbellGraph 1 2).E → M) :
+    ∑ t, g t = g (nearL c) + g (farF c) + g (S 0) + g (S 1) := by
+  cases c <;> simp [Fintype.sum_sum_type, nearL, farF, add_comm, add_left_comm, add_assoc]
+
+lemma nearL_ne_farF (c : Bool) : nearL c ≠ farF c := by cases c <;> simp [nearL, farF]
+lemma nearL_ne_S (c : Bool) (j : Fin 2) : nearL c ≠ S j := by cases c <;> simp [nearL, farF]
+lemma farF_ne_S (c : Bool) (j : Fin 2) : farF c ≠ S j := by cases c <;> simp [nearL, farF]
+
+lemma farF_mem (c : Bool) : farF c ∈ far 1 c := by rw [mem_far]; cases c <;> rfl
+
+variable {f : GraphMap (barbellGraph 1 2)}
+
+/-- A row without stem letters is a power of the near loop. -/
+lemma eq_zero_of_noStem {c : Bool} (hc : ∀ e, (barbellGraph 1 2).IsPath c c (f.emap e))
+    {e : (barbellGraph 1 2).E} (he : stems (f.emap e) = 0) {t : (barbellGraph 1 2).E}
+    (ht : t ≠ nearL c) : f.transitionMatrix e t = 0 := by
+  rcases edge_cases c t with rfl | rfl | rfl | rfl
+  · exact absurd rfl ht
+  · exact Finset.sum_eq_zero_iff.mp (farCount_eq_zero hc he) _ (farF_mem c)
+  · rw [stems_emap] at he; omega
+  · rw [stems_emap] at he; omega
+
+lemma one_le_of_noStem {c : Bool} (hc : ∀ e, (barbellGraph 1 2).IsPath c c (f.emap e))
+    {e : (barbellGraph 1 2).E} (he : stems (f.emap e) = 0) :
+    1 ≤ f.transitionMatrix e (nearL c) := by
+  have h := rowSum_eq f e
+  rw [Finset.sum_eq_single (nearL c) (fun t _ ht => eq_zero_of_noStem hc he ht)
+    (fun h => absurd (Finset.mem_univ _) h)] at h
+  rw [h]
+  exact Nat.pos_of_ne_zero fun h' => f.ne_nil e (List.eq_nil_of_length_eq_zero h')
+
+lemma eq_of_transGen_closed {ι : Type*} {A : Matrix ι ι ℕ} {L t : ι}
+    (hL : ∀ t, 0 < A L t → t = L) (h : Relation.TransGen (fun a b => 0 < A a b) L t) : t = L := by
+  induction h with
+  | single h => exact hL _ h
+  | tail _ hbc ih => subst ih; exact hL _ hbc
+
+/-- A diagonal entry `≥ 2` forces Perron root `≥ 2`. -/
+lemma two_le_perronRoot_of_diag {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι]
+    (A : Matrix ι ι ℕ) (hA : (A.map (Nat.cast : ℕ → ℝ)).IsIrreducible) (i : ι) (h : 2 ≤ A i i) :
+    2 ≤ perronRoot A hA := by
+  refine le_perronRoot_of_le_mulVec A hA (Pi.single i 1) 2
+    (fun j => by by_cases hj : j = i <;> simp [Pi.single_apply, hj]) i (by simp) fun j => ?_
+  simp only [mulVec, dotProduct, map_apply, Pi.single_apply, mul_ite, mul_one, mul_zero,
+    Finset.sum_ite_eq', Finset.mem_univ, if_true]
+  by_cases hj : j = i
+  · subst hj; simp only [if_true]; exact_mod_cast h
+  · simp [hj]
+
+/-- The arithmetic of the case `S_j ∈ X`. -/
+lemma one_ineq_stem {μ : ℝ} (hμ : 1 < μ) (hμ32 : μ ≤ 3 / 2) {φL φx a c d : ℕ}
+    (hφ : 1 ≤ φL + φx) (ha : 1 ≤ a) (hd : 1 ≤ d) (hac : 2 ≤ a + c) :
+    μ ^ 2 + 1 ≤ μ * ((φL : ℝ) + c) + a * ((φx : ℝ) + d) := by
+  have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
+  have h0 : ∀ k : ℕ, (0 : ℝ) ≤ k := fun k => Nat.cast_nonneg k
+  have hφL := h0 φL; have hφx := h0 φx; have hc0 := h0 c
+  rcases Nat.lt_or_ge a 2 with ha2 | ha2
+  · have ha1 : a = 1 := by omega
+    have hc1 : (1 : ℝ) ≤ c := by exact_mod_cast (by omega : 1 ≤ c)
+    subst ha1
+    rcases Nat.eq_zero_or_pos φL with h | h
+    · have : (1 : ℝ) ≤ φx := by exact_mod_cast (by omega : 1 ≤ φx)
+      rw [h]; push_cast; nlinarith
+    · have : (1 : ℝ) ≤ φL := by exact_mod_cast h
+      push_cast; nlinarith
+  · have ha2' : (2 : ℝ) ≤ a := by exact_mod_cast ha2
+    rcases Nat.eq_zero_or_pos φx with h | h
+    · have : (1 : ℝ) ≤ φL := by exact_mod_cast (by omega : 1 ≤ φL)
+      rw [h]; push_cast; nlinarith
+    · have : (1 : ℝ) ≤ φx := by exact_mod_cast h
+      nlinarith
+
+/-- From `μ² + 1 ≤ μ P + a Q` to the root inequality `μ ≤ μ⁻¹ P + μ⁻² Q a`. -/
+lemma one_ineq {μ : ℝ} (hμ : 1 < μ) (hμm : μ ^ 2 * (μ - 1) = 1) {P Q a : ℝ}
+    (h : μ ^ 2 + 1 ≤ μ * P + a * Q) : μ ≤ μ⁻¹ * P + μ⁻¹ ^ 2 * Q * a := by
+  have hμ0 : 0 < μ := by linarith
+  have : μ⁻¹ * P + μ⁻¹ ^ 2 * Q * a = (μ * P + a * Q) / μ ^ 2 := by
+    field_simp
+  rw [this, le_div_iff₀ (by positivity)]
+  nlinarith
+
+/-- **`n = 1`, collapsing case.** -/
+theorem lower_one_collapse (hf : f.IsIrreducibleTrainTrack) (hφ : f.vmap false = f.vmap true) :
+    stretch2 1 ≤ f.stretchFactor hf := by
+  obtain ⟨hμ, hμm⟩ := stretch2_spec (n := 1)
+  set μ := stretch2 1
+  rw [show 2 * 1 = 2 from rfl] at hμm
+  have hμ32 : μ ≤ 3 / 2 := by
+    by_contra h
+    push Not at h
+    have h1 : (9 / 4 : ℝ) < μ ^ 2 := by nlinarith
+    nlinarith
+  have hc := closed_of_collapse f hφ
+  set c := f.vmap false
+  have hirr := hf.irreducible
+  have hT := (isIrreducible_nat_iff_transGen f.transitionMatrix).mp hirr
+  unfold GraphMap.stretchFactor
+  have hρ0 : 0 ≤ perronRoot f.transitionMatrix hirr := by linarith [hf.expanding]
+  set X := Finset.univ.filter fun e => stems (f.emap e) ≠ 0 with hX
+  have hX2 := card_stemRows hf.homotopyEquiv hc
+  rw [← hX] at hX2
+  by_cases h3 : 3 ≤ X.card
+  · have hS := entrySum_ge_card hf hc
+    rw [← hX] at hS
+    have hHS := Ham_Song f.transitionMatrix hirr
+    rw [card_E] at hHS
+    have hS' : (8 : ℝ) ≤ matrixEntrySum f.transitionMatrix := by exact_mod_cast (by omega : 8 ≤ matrixEntrySum f.transitionMatrix)
+    have h5 : (5 : ℝ) ≤ perronRoot f.transitionMatrix hirr ^ 4 := by push_cast at hHS; linarith
+    have hμ4 : μ ^ 4 ≤ 5 := by nlinarith
+    exact le_of_pow_le_pow_left₀ (by norm_num) hρ0 (hμ4.trans h5)
+  have hXc : X.card = 2 := by omega
+  set L := nearL c with hLdef
+  have hmemX : ∀ v, v ∈ X ↔ stems (f.emap v) ≠ 0 := fun v => by simp [X]
+  have hLX : L ∈ X := by
+    by_contra hL
+    have hst : stems (f.emap L) = 0 := by simpa [hmemX] using hL
+    have := eq_of_transGen_closed (A := f.transitionMatrix)
+      (fun t ht => by
+        by_contra h
+        exact absurd (eq_zero_of_noStem hc hst h) ht.ne') (hT L (farF c))
+    exact nearL_ne_farF c this.symm
+  obtain ⟨x, hxL, hXeq⟩ : ∃ x, x ≠ L ∧ X = {L, x} := by
+    obtain ⟨a, b, hab, hXab⟩ := Finset.card_eq_two.mp hXc
+    rw [hXab] at hLX
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hLX
+    rcases hLX with h | h
+    · exact ⟨b, h ▸ hab.symm, by rw [hXab, h]⟩
+    · exact ⟨a, h ▸ hab, by rw [hXab, h, Finset.pair_comm]⟩
+  have hnotX : ∀ v, v ≠ L → v ≠ x → stems (f.emap v) = 0 := by
+    intro v h1 h2
+    have : v ∉ X := by rw [hXeq]; simp [h1, h2]
+    simpa [hmemX] using this
+  have hxX : stems (f.emap x) ≠ 0 := (hmemX x).mp (by rw [hXeq]; simp)
+  have hLX' : stems (f.emap L) ≠ 0 := (hmemX L).mp hLX
+  have h2st : ∀ v, stems (f.emap v) ≠ 0 → 2 ≤ f.transitionMatrix v (S 0) + f.transitionMatrix v (S 1) := by
+    intro v hv
+    rw [← stems_emap]
+    have := stems_parity (hc v)
+    simp only [ite_true] at this
+    omega
+  have hLx : 0 < f.transitionMatrix L x := by
+    obtain ⟨r, hr, u, hu, hru⟩ := Walks.exists_exit (R := Finset.univ.erase x) (hT L x)
+      (by simp [hxL.symm]) (by simp)
+    simp only [Finset.mem_erase, Finset.mem_univ, and_true, not_not] at hr hu
+    rw [hu] at hru
+    by_cases hrL : r = L
+    · rw [← hrL]; exact hru
+    · exact absurd (eq_zero_of_noStem hc (hnotX r hrL hr) hxL) hru.ne'
+  have hFcol : 1 ≤ f.transitionMatrix L (farF c) + f.transitionMatrix x (farF c) := by
+    obtain ⟨e, he⟩ := exists_pos_col hirr (farF c)
+    by_cases heL : e = L
+    · rw [heL] at he; omega
+    by_cases hex : e = x
+    · rw [hex] at he; omega
+    exact absurd (eq_zero_of_noStem hc (hnotX e heL hex) (nearL_ne_farF c).symm) he.ne'
+  by_cases hxx : 2 ≤ f.transitionMatrix x x
+  · have := two_le_perronRoot_of_diag f.transitionMatrix hirr x hxx
+    linarith
+  -- the test vector
+  have hμ0 : 0 < μ := by linarith
+  set σ := μ⁻¹ with hσ
+  have hσ0 : 0 < σ := inv_pos.mpr hμ0
+  have hσ1 : σ ≤ 1 := inv_le_one_of_one_le₀ hμ.le
+  have hμσ : μ * σ = 1 := mul_inv_cancel₀ hμ0.ne'
+  set R : (barbellGraph 1 2).E → ℝ := fun i => ∑ t, (f.transitionMatrix i t : ℝ) with hR
+  set Q : ℝ := R x - f.transitionMatrix x L - f.transitionMatrix x x with hQ
+  set w : ℝ := σ ^ 2 * Q with hw
+  set u : (barbellGraph 1 2).E → ℝ := fun t => if t = L then 1 else if t = x then w else σ
+    with hu
+  have hdecomp : ∀ i, ((f.transitionMatrix.map (Nat.cast : ℕ → ℝ)) *ᵥ u) i =
+      σ * R i + (1 - σ) * f.transitionMatrix i L + (w - σ) * f.transitionMatrix i x := by
+    intro i
+    simp only [mulVec, dotProduct, map_apply]
+    have h1 : ∀ t, (f.transitionMatrix i t : ℝ) * u t = σ * f.transitionMatrix i t + (f.transitionMatrix i t : ℝ) * (u t - σ) := fun t => by ring
+    have huL : u L = 1 := by simp [u]
+    have hux : u x = w := by simp [u, hxL]
+    have h2 : ∑ t, (f.transitionMatrix i t : ℝ) * (u t - σ) =
+        (f.transitionMatrix i L : ℝ) * (u L - σ) + (f.transitionMatrix i x : ℝ) * (u x - σ) := by
+      refine Finset.sum_eq_add L x hxL.symm (fun t _ ht => ?_) (by simp) (by simp)
+      have : u t = σ := by simp only [u]; rw [if_neg ht.1, if_neg ht.2]
+      rw [this, sub_self, mul_zero]
+    rw [Finset.sum_congr rfl fun t _ => h1 t, Finset.sum_add_distrib, ← Finset.mul_sum, h2,
+      huL, hux]
+    ring
+  -- `Q ≥ 0` and the root inequality, by the identity of `x`
+  have hRx := sum_four c (fun t => (f.transitionMatrix x t : ℝ))
+  have hRL := sum_four c (fun t => (f.transitionMatrix L t : ℝ))
+  have hcast2 : ∀ v, stems (f.emap v) ≠ 0 → (2 : ℝ) ≤ (f.transitionMatrix v (S 0) : ℝ) + f.transitionMatrix v (S 1) :=
+    fun v hv => by exact_mod_cast h2st v hv
+  have hLx' : (1 : ℝ) ≤ f.transitionMatrix L x := by exact_mod_cast hLx
+  have key : 0 ≤ Q ∧ μ ≤ σ * (R L - f.transitionMatrix L L - f.transitionMatrix L x) + σ ^ 2 * Q * f.transitionMatrix L x := by
+    have h0 : ∀ k : ℕ, (0 : ℝ) ≤ k := fun k => Nat.cast_nonneg k
+    rcases edge_cases c x with hx | hx | hx | hx
+    · exact absurd hx hxL
+    · -- `x` is the far loop
+      have hQ' : Q = f.transitionMatrix x (S 0) + f.transitionMatrix x (S 1) := by
+        simp only [hQ, R, hRx, ← hx, hLdef]
+        rw [hx]; ring
+      have hP' : R L - f.transitionMatrix L L - f.transitionMatrix L x = f.transitionMatrix L (S 0) + f.transitionMatrix L (S 1) := by
+        simp only [R, hRL, ← hLdef]; rw [hx]; ring
+      have hQ2 := hcast2 x hxX
+      refine ⟨by rw [hQ']; linarith, ?_⟩
+      rw [hP', hQ']
+      refine one_ineq hμ hμm ?_
+      have := hcast2 L hLX'
+      nlinarith
+    · -- `x = S 0`
+      have hQ' : Q = f.transitionMatrix x (farF c) + f.transitionMatrix x (S 1) := by
+        simp only [hQ, R, hRx, ← hLdef]; rw [hx]; ring
+      have hP' : R L - f.transitionMatrix L L - f.transitionMatrix L x =
+          f.transitionMatrix L (farF c) + f.transitionMatrix L (S 1) := by
+        simp only [R, hRL, ← hLdef]; rw [hx]; ring
+      have hxS := h2st x hxX
+      have hLS := h2st L hLX'
+      rw [hx] at hxS hxx hLx hFcol
+      refine ⟨by rw [hQ']; positivity, ?_⟩
+      rw [hP', hQ', hx]
+      refine one_ineq hμ hμm ?_
+      have := one_ineq_stem hμ hμ32 (φL := f.transitionMatrix L (farF c))
+        (φx := f.transitionMatrix (S 0) (farF c)) (a := f.transitionMatrix L (S 0))
+        (c := f.transitionMatrix L (S 1)) (d := f.transitionMatrix (S 0) (S 1))
+        hFcol hLx (by omega) (by omega)
+      linarith
+    · -- `x = S 1`
+      have hQ' : Q = f.transitionMatrix x (farF c) + f.transitionMatrix x (S 0) := by
+        simp only [hQ, R, hRx, ← hLdef]; rw [hx]; ring
+      have hP' : R L - f.transitionMatrix L L - f.transitionMatrix L x =
+          f.transitionMatrix L (farF c) + f.transitionMatrix L (S 0) := by
+        simp only [R, hRL, ← hLdef]; rw [hx]; ring
+      have hxS := h2st x hxX
+      have hLS := h2st L hLX'
+      rw [hx] at hxS hxx hLx hFcol
+      refine ⟨by rw [hQ']; positivity, ?_⟩
+      rw [hP', hQ', hx]
+      refine one_ineq hμ hμm ?_
+      have := one_ineq_stem hμ hμ32 (φL := f.transitionMatrix L (farF c))
+        (φx := f.transitionMatrix (S 1) (farF c)) (a := f.transitionMatrix L (S 1))
+        (c := f.transitionMatrix L (S 0)) (d := f.transitionMatrix (S 1) (S 0))
+        hFcol hLx (by omega) (by omega)
+      linarith
+  -- the Collatz–Wielandt bound
+  have hwnn : 0 ≤ w := mul_nonneg (by positivity) key.1
+  have hunn : ∀ t, 0 ≤ u t := fun t => by
+    simp only [u]; split_ifs
+    · norm_num
+    · exact hwnn
+    · exact hσ0.le
+  refine le_perronRoot_of_le_mulVec f.transitionMatrix hirr u μ hunn L (by simp [u]) fun i => ?_
+  rw [hdecomp i]
+  by_cases hiL : i = L
+  · rw [hiL]
+    have huL : u L = 1 := by simp [u]
+    rw [huL, mul_one]
+    have h0 : (0 : ℝ) ≤ f.transitionMatrix L L := Nat.cast_nonneg _
+    have := key.2
+    rw [hw]
+    nlinarith
+  by_cases hix : i = x
+  · rw [hix]
+    have hux : u x = w := by simp [u, hxL]
+    rw [hux]
+    have h0 : (0 : ℝ) ≤ f.transitionMatrix x L := Nat.cast_nonneg _
+    have h1 : (0 : ℝ) ≤ f.transitionMatrix x x := Nat.cast_nonneg _
+    have h2 : μ * w = σ * Q := by rw [hw, ← mul_assoc, sq, ← mul_assoc, hμσ, one_mul]
+    rw [h2, hQ]
+    nlinarith
+  · have hst := hnotX i hiL hix
+    have hui : u i = σ := by simp [u, hiL, hix]
+    rw [hui, hμσ]
+    have hix0 : f.transitionMatrix i x = 0 := eq_zero_of_noStem hc hst hxL
+    have hRi : R i = f.transitionMatrix i L := by
+      simp only [R]
+      rw [Finset.sum_eq_single L (fun t _ ht => by rw [eq_zero_of_noStem hc hst ht]; simp)
+        (fun h => absurd (Finset.mem_univ _) h)]
+    have h1 : (1 : ℝ) ≤ f.transitionMatrix i L := by exact_mod_cast one_le_of_noStem hc hst
+    rw [hRi, hix0]
+    push_cast
+    nlinarith
+
+end One
+
 /-! ## The lower bound -/
 
 section Lower
 
 variable (f : GraphMap (barbellGraph n 2))
-
-lemma closed_of_collapse (hφ : f.vmap false = f.vmap true) (e : (barbellGraph n 2).E) :
-    (barbellGraph n 2).IsPath (f.vmap false) (f.vmap false) (f.emap e) := by
-  have hv : ∀ b, f.vmap b = f.vmap false := fun b => by cases b <;> simp [hφ]
-  have := f.isPath e
-  rwa [hv, hv (Graph.tgt _ e)] at this
 
 /-- **Collapsing case**, `n ≥ 2`: Ham–Song with entry sum `≥ 4n + 3`. -/
 theorem lower_of_collapse (hn : 2 ≤ n) (hf : f.IsIrreducibleTrainTrack)
@@ -506,13 +817,27 @@ theorem lower_of_collapse (hn : 2 ≤ n) (hf : f.IsIrreducibleTrainTrack)
     unfold GraphMap.stretchFactor; linarith [hf.expanding]
   exact le_of_pow_le_pow_left₀ (by omega) hl0 (hμ.trans hlam)
 
-/-- The lower bound for `n ≥ 2`. -/
-theorem lower_two_le (hn : 2 ≤ n) (hf : f.IsIrreducibleTrainTrack) :
+/-- **Lower bound.** Every irreducible train track map of `barbell2 n` (`n ≥ 1`) has stretch factor
+at least `stretch2 n`, the root `> 1` of `x^(2n) (x - 1) = 1`. -/
+theorem barbell2_lower (hn : 1 ≤ n) (hf : f.IsIrreducibleTrainTrack) :
     stretch2 n ≤ f.stretchFactor hf := by
   by_cases hφ : f.vmap false = f.vmap true
-  · exact lower_of_collapse f hn hf hφ
-  · exact lower_of_perm f (by omega) hf hφ
+  · rcases Nat.lt_or_ge n 2 with h | h
+    · obtain rfl : n = 1 := by omega
+      exact lower_one_collapse hf hφ
+    · exact lower_of_collapse f h hf hφ
+  · exact lower_of_perm f hn hf hφ
 
 end Lower
+
+/-- **The barbell2 theorem (problem statement).** For `1 ≤ n`, some irreducible train track map of
+`barbell2 n = n(0-0) 0-1 0-1 n(1-1)` has stretch factor `stretch2 n` (the root `> 1` of
+`x^(2n+1) - x^(2n) - 1`), and no irreducible train track map of `barbell2 n` has a smaller one. -/
+theorem barbell2_min_stretchFactor (hn : 1 ≤ n) :
+    (∃ (f : GraphMap (barbellGraph n 2)) (hf : f.IsIrreducibleTrainTrack),
+        f.stretchFactor hf = stretch2 n) ∧
+      ∀ (g : GraphMap (barbellGraph n 2)) (hg : g.IsIrreducibleTrainTrack),
+        stretch2 n ≤ g.stretchFactor hg :=
+  ⟨barbell2_upper hn, fun g hg => barbell2_lower g hn hg⟩
 
 end Barbell

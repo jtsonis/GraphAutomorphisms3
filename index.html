@@ -32,6 +32,8 @@
   #timer { font: 600 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-width: 120px; text-align: right; margin-left: auto; }
   #timer.running { color: var(--accent); }
   #parseMsg { font-size: 13px; min-height: 18px; }
+  #advancedPanel { margin: 4px 0 10px; }
+  #vmapMsg { font-size: 13px; min-height: 18px; }
   .err { color: var(--accent2); }
   .note { color: var(--warn); }
   .okc { color: var(--ok); }
@@ -89,6 +91,13 @@
       <button id="layoutBtn" title="Place the vertices on a circle">Re-layout</button>
       <button id="clearBtn">Clear</button>
       <button id="advancedBtn" class="advanced" type="button">Advanced</button>
+    </div>
+    <div id="advancedPanel" hidden>
+      <label for="vmaps" class="small">Vertex maps: one per line, each vertex a written as
+        <span class="mono">a-&gt;b;</span> (e.g. <span class="mono">0-&gt;1;1-&gt;0;</span>). Every vertex must
+        be mapped. The search does not use these yet.</label>
+      <textarea id="vmaps" spellcheck="false" placeholder="0->0;1->1;&#10;0->1;1->0;"></textarea>
+      <div id="vmapMsg"></div>
     </div>
     <div id="info"></div>
     <div class="row" style="margin-top:14px">
@@ -2339,6 +2348,57 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
                                         : '. The search runs on the graph exactly as entered.') + '</span>';
     if (g.src.length > 12) s += '<br><span class="note">Warning: with more than 12 edges the search can take a very long time.</span>';
     info.innerHTML = s;
+    checkVmaps();
+  }
+
+  /* ---------------------------------------------------------------- advanced: vertex maps */
+  var advBtn = document.getElementById('advancedBtn'), advPanel = document.getElementById('advancedPanel');
+  var vmapsTa = document.getElementById('vmaps'), vmapMsg = document.getElementById('vmapMsg');
+  advBtn.setAttribute('aria-expanded', 'false');
+  advBtn.addEventListener('click', function () {
+    advPanel.hidden = !advPanel.hidden;
+    advBtn.setAttribute('aria-expanded', advPanel.hidden ? 'false' : 'true');
+    if (!advPanel.hidden) { checkVmaps(); vmapsTa.focus(); }
+  });
+  vmapsTa.addEventListener('input', checkVmaps);
+  /* Parse the vertex-map box: one map per non-empty line, entries "a->b" separated by ';'.
+     Returns { maps: [[φ(0), …, φ(nv−1)], …] } or { error }.  Every vertex of the graph must be
+     mapped exactly once, and only to a vertex of the graph. */
+  function parseVmaps(text, nv) {
+    var lines = text.split(/\r?\n/), maps = [], seen = {}, dup = 0;
+    for (var li = 0; li < lines.length; li++) {
+      var line = lines[li].trim();
+      if (!line) continue;
+      var where = 'Line ' + (li + 1) + ': ', phi = [];
+      var toks = line.split(';').map(function (t) { return t.trim(); }).filter(function (t) { return t.length; });
+      for (var k = 0; k < toks.length; k++) {
+        var m = /^(\d+)\s*->\s*(\d+)$/.exec(toks[k]);
+        if (!m) return { error: where + 'cannot read "' + toks[k] + '": write each vertex as a->b, e.g. 0->1.' };
+        var a = +m[1], b = +m[2];
+        if (a >= nv) return { error: where + 'v' + a + ' is not a vertex of the graph (it has ' + nv + ').' };
+        if (b >= nv) return { error: where + 'v' + b + ' is not a vertex of the graph (it has ' + nv + ').' };
+        if (phi[a] !== undefined) return { error: where + 'v' + a + ' is mapped twice.' };
+        phi[a] = b;
+      }
+      var miss = [];
+      for (var v = 0; v < nv; v++) if (phi[v] === undefined) miss.push('v' + v);
+      if (miss.length) return { error: where + 'no image for ' + miss.join(', ') + '.' };
+      var key = phi.join(',');
+      if (seen[key]) { dup++; continue; }
+      seen[key] = true; maps.push(phi);
+    }
+    return { maps: maps, duplicates: dup };
+  }
+  function checkVmaps() {
+    if (advPanel.hidden) return;
+    var nv = verts.length;
+    if (!vmapsTa.value.trim()) { vmapMsg.textContent = ''; return; }
+    if (!nv) { vmapMsg.innerHTML = '<span class="err">Enter a graph first.</span>'; return; }
+    var r = parseVmaps(vmapsTa.value, nv);
+    if (r.error) { vmapMsg.innerHTML = '<span class="err">' + esc(r.error) + '</span>'; return; }
+    vmapMsg.innerHTML = '<span class="okc">' + r.maps.length + ' vertex map' + (r.maps.length === 1 ? '' : 's') + '</span>' +
+      (r.duplicates ? ' (' + r.duplicates + ' duplicate line' + (r.duplicates === 1 ? '' : 's') + ' ignored)' : '') + ': ' +
+      r.maps.map(function (phi) { return phi.map(function (b, a) { return 'v' + a + '↦v' + b; }).join(' '); }).join(' · ');
   }
 
   function el(name, attrs, parent) {
@@ -2478,7 +2538,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     timerEl.textContent = fmtTime(performance.now() - t0);
     timerEl.classList.remove('running');
   }
-  function setRunning(on) { runBtn.disabled = on; stopBtn.disabled = !on; ta.disabled = on; }
+  function setRunning(on) { runBtn.disabled = on; stopBtn.disabled = !on; ta.disabled = on; vmapsTa.disabled = on; }
   function logLine(s) { logWrap.style.display = ''; var d = document.createElement('div'); d.innerHTML = s; logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; }
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
 

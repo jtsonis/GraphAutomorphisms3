@@ -1754,6 +1754,8 @@ function listAut(k) {
      K₄                Tetrahedron.lean   λ* = plastic number, root of x³ − x − 1
      m-bouquet (m ≥ 1) Bouquet.lean       λ* = largest root of xᵐ⁺¹ − x − 1 (m loops at one vertex,
                                           two edges to a second vertex)
+     barbell2 (k ≥ 1)  Barbell2.lean      λ* = largest root of x²ᵏ⁺¹ − x²ᵏ − 1 (k loops at each of two
+                                          vertices, two edges between them)
    The minimizing map from the Lean file is transported to the user's labelling and orientation
    and then re-verified here exactly (graph map, train track, irreducible, homotopy equivalence,
    Perron root equal to the stated root).  If any check fails, the exhaustive search runs instead.
@@ -1791,6 +1793,20 @@ function theoremCase(g) {
       var polyB = [-1n, -1n]; for (e = 2; e <= m; e++) polyB.push(0n); polyB.push(1n);
       return { file: 'Bouquet.lean', path: 'Proven%20Examples/Bouquet.lean', family: m + '-bouquet', poly: polyB,
                phi: [0, 0], paths: pb, sigma: [la, 1 - la], tau: loopsB.concat(stems), flip: fb };
+    }
+    var loops0 = [], loops1 = [];                 /* barbell2: k loops at each vertex, two stems */
+    for (e = 0; e < n; e++) if (g.src[e] === g.tgt[e]) (g.src[e] === 0 ? loops0 : loops1).push(e);
+    if (stems.length === 2 && loops0.length >= 1 && loops0.length === loops1.length) {
+      var k = loops0.length, p2 = [], f2 = [];   /* Lean edges: Aᵢ = 0…k−1 at 0, Bᵢ = k…2k−1 at 1, S₀ = 2k, S₁ = 2k + 1 */
+      for (e = 0; e < k; e++) { p2.push(e === 0 ? [2 * (2 * k) + 1, 2 * (2 * k + 1)] : [2 * (k + e)]); f2.push(0); } /* A₀ ↦ S̄₀ S₁, Aᵢ ↦ Bᵢ */
+      for (e = 0; e < k; e++) { p2.push(e + 1 < k ? [2 * (e + 1)] : [0]); f2.push(0); }                          /* Bᵢ ↦ Aᵢ₊₁, Bₖ₋₁ ↦ A₀ */
+      p2.push([2 * (2 * k + 1) + 1]);                                  /* S₀ ↦ S̄₁ */
+      p2.push([2 * k, 2 * (2 * k) + 1]);                               /* S₁ ↦ B₀ S̄₀ */
+      f2.push(g.src[stems[0]] === 0 ? 0 : 1, g.src[stems[1]] === 0 ? 0 : 1);
+      var poly2 = [-1n]; for (e = 1; e < 2 * k; e++) poly2.push(0n); poly2.push(-1n, 1n);   /* x^(2k+1) − x^(2k) − 1 */
+      return { file: 'Barbell2.lean', path: 'Proven%20Examples/Barbell2.lean',
+               family: 'barbell ' + k + '(0-0) 0-1 0-1 ' + k + '(1-1)', poly: poly2,
+               phi: [1, 0], paths: p2, sigma: [0, 1], tau: loops0.concat(loops1, stems), flip: f2 };
     }
   }
   if (g.nv === 4 && n === 6 && noLoops) {

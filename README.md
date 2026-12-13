@@ -13,8 +13,8 @@ the **minimal stretch factor λ\*** of Γ: the least Perron root of the transiti
 irreducible, expanding train-track map f : Γ → Γ that is a homotopy equivalence. It reports λ\*
 exactly, counts the maps and transition matrices that attain it, and shows one such map. The `.lean`
 files are a Lean 4 / Mathlib development. They prove the matrix facts the search relies on, and they
-prove λ\* outright for four families of graphs (roses, onions, K₄ and bouquets), and upper bounds for
-two barbell families.
+prove λ\* outright for five families of graphs (roses, onions, K₄, bouquets and the barbells
+`barbell2 n` = n(0-0) 0-1 0-1 n(1-1)), and an upper bound for one more barbell family.
 
 This README describes every part of `index.html`: the user interface, the cases settled without a
 search, the exhaustive search and every pruning rule in it, the exact arithmetic, the parallel
@@ -177,10 +177,12 @@ recognised for up to 30 edges and 30 vertices.
 | n-onion (2 vertices, n ≥ 3 edges joining them, no loops) | largest root of xⁿ − 2x − 1 | `Proven Examples/OnionTheorem.lean` |
 | K₄ (4 vertices, 6 edges, any labelling and orientation) | plastic number, root of x³ − x − 1 | `Proven Examples/Tetrahedron.lean` |
 | m-bouquet (2 vertices, m ≥ 1 loops at one of them, two edges joining them) | largest root of xᵐ⁺¹ − x − 1 | `Proven Examples/Bouquet.lean` |
+| barbell2 (2 vertices, k ≥ 1 loops at each, two edges joining them) | largest root of x²ᵏ⁺¹ − x²ᵏ − 1 | `Proven Examples/Barbell2.lean` |
 
 For these, `tryTheorem` takes the minimizing map from the Lean file (rose: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₀e₁;
 onion: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₁ē₀e₁; K₄: the map `tetEmap` of `Tetrahedron.lean`; m-bouquet with loops
-Lᵢ and stems S₀, S₁: both vertices ↦ the loop vertex, Lᵢ ↦ Lᵢ₊₁, L_{m−1} ↦ S₀S̄₁, S₀ ↦ L₀, S₁ ↦ f(L₀)). It transports the map to
+Lᵢ and stems S₀, S₁: both vertices ↦ the loop vertex, Lᵢ ↦ Lᵢ₊₁, L_{m−1} ↦ S₀S̄₁, S₀ ↦ L₀, S₁ ↦ f(L₀); barbell2 with loops Aᵢ at 0, Bᵢ at 1 and stems S₀, S₁ from 0 to 1: the
+vertices swap, A₀ ↦ S̄₀S₁, Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, B_{k−1} ↦ A₀, S₀ ↦ S̄₁, S₁ ↦ B₀S̄₀). It transports the map to
 the user's labelling and orientations. It then **re-verifies everything exactly on the user's
 graph**: each image is a reduced path with the right endpoints, M is irreducible (search from every
 edge), the map is a train track (`isTT`) and a homotopy equivalence (`stallingsFull`), and its Perron
@@ -647,11 +649,12 @@ The files are grouped by source:
 | `Proven Examples/OnionTheorem.lean` | n-onion (n ≥ 3): λ\* = largest root of xⁿ − 2x − 1 (`onion_theorem`, `onion_min_stretchFactor`) | proved case (§4) |
 | `Proven Examples/Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above | proved case (§4), certificate principle (§7.6) |
 | `Proven Examples/Bouquet.lean` | n-bouquet (n loops at one vertex and two edges to a second vertex, n ≥ 1): λ\* = the root > 1 of xⁿ⁺¹ − x − 1, the rose root of rank n + 1 (`bouquet_min_stretchFactor`). The lower bound collapses one of the two edges (a valence-two homotopy) and applies the rose theorem; the optimal map sends both vertices to 0 | proved case (§4) |
-| `Proven Examples/Barbell.lean` | Upper bounds for the balanced barbells (§18): `barbell1 n` = n(0-0) 0-1 n(1-1) (n ≥ 2) has an irreducible train track map with stretch factor the root > 1 of x^(2n+1) − x^(2n) − x² − 1 (`barbell1_upper`), and `barbell2 n` = n(0-0) 0-1 0-1 n(1-1) (n ≥ 1) one with the root > 1 of x^(2n+1) − x^(2n) − 1 (`barbell2_upper`). The lower bounds are open | not used |
+| `Proven Examples/Barbell.lean` | Upper bounds for the balanced barbells (§18): `barbell1 n` = n(0-0) 0-1 n(1-1) (n ≥ 2) has an irreducible train track map with stretch factor the root > 1 of x^(2n+1) − x^(2n) − x² − 1 (`barbell1_upper`), and `barbell2 n` = n(0-0) 0-1 0-1 n(1-1) (n ≥ 1) one with the root > 1 of x^(2n+1) − x^(2n) − 1 (`barbell2_upper`). The lower bound for `barbell1` is open | proved case (§4), via `Barbell2.lean` |
+| `Proven Examples/Barbell2.lean` | `barbell2 n` (n ≥ 1): λ\* = the root > 1 of x^(2n+1) − x^(2n) − 1 (`barbell2_min_stretchFactor`). Lower bound: a vertex permutation gives the parity pattern of `le_perronRoot_two_roots`; a vertex collapse gives entry sum ≥ 4n + 3 by a rank count on H₁ (`card_stemRows`), then Ham–Song (n ≥ 2) or an explicit test vector (n = 1) | proved case (§4) |
 
 **What is and is not formalised.** The Lean files prove the matrix inequalities (Ham–Song,
 Perron–Frobenius, monotonicity, Collatz–Wielandt lower bounds) and the closed-form results (rose,
-onion, K₄ and the n-bouquet; the page uses all four).
+onion, K₄, the n-bouquet and `barbell2 n`; the page uses all five).
 The JavaScript search itself (its enumeration and pruning rules §7.2–7.9, folding, and exact
 algebraic-number arithmetic) is not formalised. Its correctness rests on the arguments given in this
 README and in the code comments, and every pruning decision is confirmed with exact integer
@@ -728,6 +731,24 @@ proved and where it is used.
   inverse on the free group on the edges (`GraphMap.isHomotopyEquiv_of_inverse`), irreducibility
   from a Hamiltonian cycle in the transition graph, and the stretch factor from a positive
   eigenvector with entries powers of λ (`perronRoot_unique`).
+* **Walk test vectors** (`PerronFrobenius/Walks.lean`, `barbell2`). Pick a set R of root edges
+  with weights p, and finitely many walks through non-root edges in the transition graph. Put on a
+  non-root edge v the sum of λ^(−|σ|)·(Σ_{t∈R} M(x,t) p_t) over the suffixes σ of the walks that start
+  at v, where x is the last edge of σ. Then μu ≤ Mu holds automatically off R
+  (`walkVec_le_mulVec`), and Collatz–Wielandt reduces μ ≤ λ to the |R| root rows
+  (`le_perronRoot_of_walks`). Shortest walks (`exists_short_goodWalk`) have length at most the
+  number of non-root edges m, so each costs at most a factor μ^(−m).
+* **Two odd roots** (`PerronFrobenius/TwoRoots.lean`, `barbell2`). Suppose two roots s, o have an
+  odd number of root letters in their rows, every other row has an even number, and a row whose
+  root letters are exactly two copies of one root has a non-root letter. Then λ ≥ μ where
+  μ^m(μ − 1) = 1 (`le_perronRoot_two_roots`). On `barbell2` with the two stems as roots, this is
+  exactly what a vertex-permuting homotopy equivalence gives: a stem image joins different
+  vertices, a loop image is closed, and S_jS_j is not a path while S_jS̄_j is not reduced.
+* **Rank count on H₁** (`barbell2`, `card_stemRows`). If both vertices go to c, every image is a
+  closed path at c, so a loop at the other vertex appears only after crossing a stem. Images with
+  no stem letter then lie in the span of the n loops at c. The chain map is onto H₁ ≅ ℤ^(2n+1)
+  (`GraphMap.cycles_bijOn`), so over ℚ at least n + 1 images must contain stem letters. Together
+  with "every column is nonzero" this gives entry sum ≥ 4n + 3, and Ham–Song finishes for n ≥ 2.
 * **Forbidden characteristic polynomials** (`Bouquet.charpoly_ne_of_lt`). The Perron root is a root
   of the characteristic polynomial (`charpoly_eval_perronRoot`). Suppose λ\* is the root of
   x^N − r(x). Then no valid matrix has characteristic polynomial x^N − q(x) with q(x) < r(x) for
@@ -764,15 +785,18 @@ The two symmetric families are
 * `barbell1 n` = B(n, n, 1) = n(0-0) 0-1 n(1-1), rank 2n, and
 * `barbell2 n` = B(n, n, 2) = n(0-0) 0-1 0-1 n(1-1), rank 2n + 1.
 
-**Conjecture.** λ\*(`barbell1 n`) is the root > 1 of x^(2n+1) − x^(2n) − x² − 1 for n ≥ 2 (for
-n = 1 there is no expanding map). λ\*(`barbell2 n`) is the root > 1 of x^(2n+1) − x^(2n) − 1 for
-n ≥ 1. The second is the balanced-case polynomial above divided by x + 1. Search data:
+**Theorem** (`barbell2`). λ\*(`barbell2 n`) is the root > 1 of x^(2n+1) − x^(2n) − 1 for every
+n ≥ 1 (`Proven Examples/Barbell2.lean`, `barbell2_min_stretchFactor`). This is the balanced-case
+polynomial above divided by x + 1.
+
+**Conjecture** (`barbell1`). λ\*(`barbell1 n`) is the root > 1 of x^(2n+1) − x^(2n) − x² − 1 for
+n ≥ 2 (for n = 1 there is no expanding map). Search data:
 
 | n | `barbell1 n` | `barbell2 n` |
 |---|---|---|
 | 1 | NaN | 1.465571 |
 | 2 | 1.570147 | 1.324718 |
-| 3 | 1.397035 | 1.285199 |
+| 3 | 1.397035 | 1.255423 |
 | 4 | 1.311216 | 1.213150 |
 
 **Proved: the upper bounds** (`Proven Examples/Barbell.lean`, `barbell1_upper`, `barbell2_upper`).
@@ -782,6 +806,23 @@ Bᵢ at 1):
 * `barbell2`: A₀ ↦ S̄₀ S₁, Aᵢ ↦ Bᵢ (i ≥ 1), Bᵢ ↦ Aᵢ₊₁, Bₙ₋₁ ↦ A₀, S₀ ↦ S̄₁, S₁ ↦ B₀ S̄₀;
 * `barbell1`: Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, Bₙ₋₁ ↦ Ā₀ S B₀ S̄, S ↦ S̄ A₀.
 
-The lower bounds are open. Matrix-level relaxations that keep only parity information are too weak.
-For `barbell2 1` they allow λ = √2 when the vertex map is a bijection and λ = 2^(1/3) when it is
-not, both below λ\* ≈ 1.4656. So a proof must use path-level constraints.
+(The table previously listed 1.285199 for `barbell2 3`. That value is wrong: the map above has
+stretch factor 1.255423, checked by `map2_perronRoot` and by the page.)
+
+**Proved: the lower bound for `barbell2`** (`Proven Examples/Barbell2.lean`). Matrix-level
+relaxations that keep only parity information are too weak. For `barbell2 1` they allow λ = √2
+when the vertex map is a bijection and λ = 2^(1/3) when it is not, both below λ\* ≈ 1.4656. The
+proof adds two path-level facts, one for each kind of vertex map.
+* *Vertices permuted.* The stems are roots of `le_perronRoot_two_roots` (§17). Reducedness supplies
+  its third hypothesis: an image with exactly two letters, both on one stem S_j, is S_jS_j (not a
+  path) or S_jS̄_j (not reduced). The proof builds a test vector from at most two shortest walks.
+* *Vertices collapsed.* The rank count (§17) gives entry sum ≥ 4n + 3. For n ≥ 2, Ham–Song gives
+  λ^(2n+2) ≥ 2n + 2 ≥ μ^(2n+2) (the last step uses e^(8/7) < 7/2). For n = 1, Ham–Song handles three
+  or more rows with stem letters. With exactly two (the near loop L and one more edge x), the test
+  vector u(L) = 1, u(x) = μ⁻²·(letters of f(x) outside {L, x}), u = μ⁻¹ elsewhere works unless
+  M(x, x) ≥ 2, which already gives λ ≥ 2.
+
+**`barbell1` is open.** The analogous renewal bound is too weak. λ\*(`barbell1 n`) satisfies
+1 = μ⁻¹ + μ^(−(2n−1)) + μ^(−(2n+1)). With one stem there is no two-root parity pattern, and
+the same walk argument (one shortest walk, each of length ≤ m, per root) gives a bound below this
+value. A proof needs finer path-level structure.

@@ -13,7 +13,8 @@ the **minimal stretch factor λ\*** of Γ: the least Perron root of the transiti
 irreducible, expanding train-track map f : Γ → Γ that is a homotopy equivalence. It reports λ\*
 exactly, counts the maps and transition matrices that attain it, and shows one such map. The `.lean`
 files are a Lean 4 / Mathlib development. They prove the matrix facts the search relies on, and they
-prove λ\* outright for four families of graphs (roses, onions, K₄ and bouquets).
+prove λ\* outright for four families of graphs (roses, onions, K₄ and bouquets), and upper bounds for
+two barbell families.
 
 This README describes every part of `index.html`: the user interface, the cases settled without a
 search, the exhaustive search and every pruning rule in it, the exact arithmetic, the parallel
@@ -64,8 +65,8 @@ upper bound, and makes redundant passes unnecessary (§12).
 search (§13).
 
 ◆ **Proof techniques for closed forms**: unimodular abelianization, the vertex-collapse case split,
-entry-sum classification, valence-two balance and collapse, folding, and forbidden characteristic
-polynomials (§17).
+entry-sum classification, valence-two balance and collapse, folding, forbidden characteristic
+polynomials, and potentials for train tracks (§17).
 
 ---
 
@@ -633,6 +634,7 @@ The files are grouped by source:
 | `BestvinaHandel/ValenceTwoWeights.lean` | Valence-two vertices of train track maps: a reduced path crosses the two edges at a valence-two vertex equally often up to two (`abs_crossDiff_le_two`), so the left Perron eigenvector gives them equal weight (`IsIrreducibleTrainTrack.weights_eq`) and collapsing one into the other keeps the stretch factor (`perronRoot_collapse`) | not used (Bestvina–Handel) |
 | `BestvinaHandel/Descent.lean` | The descent on the Perron root: finitely many Perron roots of clean representatives with valences ≥ 3, a minimal one, and train tracks when the Perron root is at most one (`exists_trainTrack_of_improve`) | not used (Bestvina–Handel) |
 | `BestvinaHandel/Fold.lean` | Folding two edges with equal images (Lemma 1.15) as a slide followed by a collapse: the folded map is clean with the same Perron root, or a cleanup lowers it (`fold_clean_or_lt`) | not used (Bestvina–Handel) |
+| `BestvinaHandel/Potential.lean` | Legal turns from a potential: if `Df` acts on a function of the directions by an injective shift, a turn whose two directions have different values is legal (`GraphMap.legal_of_potential`, `GraphMap.isTrainTrack_of_potential`) | not used |
 | `BestvinaHandel/Directions.lean` | The direction map `Df`, chain configurations (a valence-two vertex with an illegal turn) and their transport under subdivision and folding (`IsChain.subdivide`, `IsChain.fold`) | not used (Bestvina–Handel) |
 | `BestvinaHandel/Chain.lean` | The fold-chain argument of Theorem 1.7: cutting images by subdivision, lengthening when the Perron root exceeds one, and folding a chain configuration down to a lower Perron root (`chain`) | not used (Bestvina–Handel) |
 | `BestvinaHandel/Existence.lean` | **Bestvina–Handel Theorem 1.7**: legal turns, an illegal turn inside an edge image when the map is not a train track, the improvement step, and the existence of a train track representative of every irreducible outer class (`exists_trainTrack`, `exists_irreducible_trainTrack`); clean representatives of minimal Perron root are train tracks (`IsCleanRep.isTrainTrack_of_minimal`), and Perron root one gives a finite-order graph automorphism (`IsCleanRep.finiteOrder_of_perron_le_one`) | not used (Bestvina–Handel) |
@@ -642,6 +644,7 @@ The files are grouped by source:
 | `Proven Examples/OnionTheorem.lean` | n-onion (n ≥ 3): λ\* = largest root of xⁿ − 2x − 1 (`onion_theorem`, `onion_min_stretchFactor`) | proved case (§4) |
 | `Proven Examples/Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above; `le_perronRoot_of_le_mulVec` (Collatz–Wielandt) | proved case (§4), certificate principle (§7.6) |
 | `Proven Examples/Bouquet.lean` | n-bouquet (n loops at one vertex and two edges to a second vertex, n ≥ 1): λ\* = the root > 1 of xⁿ⁺¹ − x − 1, the rose root of rank n + 1 (`bouquet_min_stretchFactor`). The lower bound collapses one of the two edges (a valence-two homotopy) and applies the rose theorem; the optimal map sends both vertices to 0 | proved case (§4) |
+| `Proven Examples/Barbell.lean` | Upper bounds for the balanced barbells (§18): `barbell1 n` = n(0-0) 0-1 n(1-1) (n ≥ 2) has an irreducible train track map with stretch factor the root > 1 of x^(2n+1) − x^(2n) − x² − 1 (`barbell1_upper`), and `barbell2 n` = n(0-0) 0-1 0-1 n(1-1) (n ≥ 1) one with the root > 1 of x^(2n+1) − x^(2n) − 1 (`barbell2_upper`). The lower bounds are open | not used |
 
 **What is and is not formalised.** The Lean files prove the matrix inequalities (Ham–Song,
 Perron–Frobenius, monotonicity, Collatz–Wielandt lower bounds) and the closed-form results (rose,
@@ -712,6 +715,16 @@ proved and where it is used.
   bouquet minimizer sends S₁ and L₀ to the same path, and folds onto the rose minimizer. So its
   characteristic polynomial is x·(xⁿ⁺¹ − x − 1), and the factor x is the zero eigenvalue of the
   repeated row (det A = det M = 0, both vertices to one).
+* **Potentials for train tracks** (`BestvinaHandel/Potential.lean`, barbells). To show that a map
+  is a train track it suffices that every turn inside an edge image is legal. A function π on
+  directions with π(Df d) = σ(π d) for an injective σ makes this a finite check: two directions
+  with different π are never identified by any iterate of Df. Examples: a Df-invariant 2-colouring
+  (`barbell2`), and a phase mod 2n + 2 that Df advances by one (`barbell1`).
+* **Explicit inverse, Hamiltonian cycle, explicit eigenvector** (bouquet, barbells). The upper
+  bound for an infinite family needs one map per n. Homotopy equivalence follows from an explicit
+  inverse on the free group on the edges (`GraphMap.isHomotopyEquiv_of_inverse`), irreducibility
+  from a Hamiltonian cycle in the transition graph, and the stretch factor from a positive
+  eigenvector with entries powers of λ (`perronRoot_unique`).
 * **Forbidden characteristic polynomials** (`Bouquet.charpoly_ne_of_lt`). The Perron root is a root
   of the characteristic polynomial (`charpoly_eval_perronRoot`). Suppose λ\* is the root of
   x^N − r(x). Then no valid matrix has characteristic polynomial x^N − q(x) with q(x) < r(x) for
@@ -741,3 +754,31 @@ values below agree with that data; none is proved.
 * **Unbalanced cases** have no single pattern. λ\* is not monotone in the rank: B(3, 1, 2) has
   λ\* ≈ 1.4253, more than B(2, 1, 2) with λ\* ≈ 1.3803. Some coincidences hold, for example
   B(2, 0, m) and B(1, 1, m) have the same λ\* for m = 3, …, 6.
+
+### The balanced barbells `barbell1` and `barbell2`
+
+The two symmetric families are
+* `barbell1 n` = B(n, n, 1) = n(0-0) 0-1 n(1-1), rank 2n, and
+* `barbell2 n` = B(n, n, 2) = n(0-0) 0-1 0-1 n(1-1), rank 2n + 1.
+
+**Conjecture.** λ\*(`barbell1 n`) is the root > 1 of x^(2n+1) − x^(2n) − x² − 1 for n ≥ 2 (for
+n = 1 there is no expanding map). λ\*(`barbell2 n`) is the root > 1 of x^(2n+1) − x^(2n) − 1 for
+n ≥ 1. The second is the balanced-case polynomial above divided by x + 1. Search data:
+
+| n | `barbell1 n` | `barbell2 n` |
+|---|---|---|
+| 1 | NaN | 1.465571 |
+| 2 | 1.570147 | 1.324718 |
+| 3 | 1.397035 | 1.285199 |
+| 4 | 1.311216 | 1.213150 |
+
+**Proved: the upper bounds** (`Proven Examples/Barbell.lean`, `barbell1_upper`, `barbell2_upper`).
+For every n there is an irreducible train track map with the conjectured stretch factor. Both maps
+swap the two vertices and move the loops around the cycle A₀ → B₀ → A₁ → ⋯ → Bₙ₋₁ (Aᵢ at 0,
+Bᵢ at 1):
+* `barbell2`: A₀ ↦ S̄₀ S₁, Aᵢ ↦ Bᵢ (i ≥ 1), Bᵢ ↦ Aᵢ₊₁, Bₙ₋₁ ↦ A₀, S₀ ↦ S̄₁, S₁ ↦ B₀ S̄₀;
+* `barbell1`: Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, Bₙ₋₁ ↦ Ā₀ S B₀ S̄, S ↦ S̄ A₀.
+
+The lower bounds are open. Matrix-level relaxations that keep only parity information are too weak.
+For `barbell2 1` they allow λ = √2 when the vertex map is a bijection and λ = 2^(1/3) when it is
+not, both below λ\* ≈ 1.4656. So a proof must use path-level constraints.

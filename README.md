@@ -129,6 +129,7 @@ only to *propose* a pruning step; each proposal is then confirmed exactly.
   back where it was.
 * **Examples…** loads a preset: the roses R₂ and R₃, the 3- and 4-onion, K₄, the barbell, a cycle
   and a tree. **Re-layout** places the vertices on a circle. **Clear** empties the graph.
+* **Advanced** (red, at the right of that row) is a placeholder and does nothing yet.
 * The info line shows the number of vertices and edges, connectivity, and the rank r = E − V + 1
   (π₁ = F_r). It flags vertices of valence < 3 (valence counts edge ends, so a loop counts twice)
   and warns when there are more than 12 edges.

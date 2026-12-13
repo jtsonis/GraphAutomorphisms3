@@ -27,6 +27,7 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
   button, select { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid #c9c6bd; background: #fff; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.advanced { margin-left: auto; background: #d93a2b; border-color: #d93a2b; color: #fff; font-weight: 600; }
   button:disabled { opacity: .45; cursor: default; }
   #timer { font: 600 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-width: 120px; text-align: right; margin-left: auto; }
   #timer.running { color: var(--accent); }
@@ -87,6 +88,7 @@
       </select>
       <button id="layoutBtn" title="Place the vertices on a circle">Re-layout</button>
       <button id="clearBtn">Clear</button>
+      <button id="advancedBtn" class="advanced" type="button">Advanced</button>
     </div>
     <div id="info"></div>
     <div class="row" style="margin-top:14px">

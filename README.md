@@ -772,7 +772,7 @@ values below agree with that data; none is proved.
   p = q. Then λ\* is the largest root of x^E − x^(E−m) − x − 1. This was checked on 32 graphs, 8 of
   them predicted before the search was run. For p = 1, q = 0 the polynomial is x^(m+1) − 2x − 1, the onion with m + 1
   edges.
-* **m = 1, p = q ≥ 2.** λ\* is the largest root of x^E − x^(E−1) − x² − 1. Checked for p = 2, 3, 4.
+* **m = 1, p = q ≥ 2.** λ\* is the largest root of x^E − x^(E−1) − x² − 1. Checked for p = 2, 3, 4, 5.
 * **m = 1, q = 1, p ≥ 2.** λ\* is the largest root of x^(p+1) − 2x − 1, the onion polynomial.
   Checked for p = 2, …, 6.
 * **Unbalanced cases** have no single pattern. λ\* is not monotone in the rank: B(3, 1, 2) has
@@ -790,7 +790,9 @@ n ≥ 1 (`Proven Examples/Barbell2.lean`, `barbell2_min_stretchFactor`). This is
 polynomial above divided by x + 1.
 
 **Conjecture** (`barbell1`). λ\*(`barbell1 n`) is the root > 1 of x^(2n+1) − x^(2n) − x² − 1 for
-n ≥ 2 (for n = 1 there is no expanding map). Search data:
+n ≥ 2 (for n = 1 there is no expanding map). For n = 5 the search found 28,800 = 2·5!·5!
+optimal transition matrices, exactly the orbit of one matrix under the graph's symmetries (permute the
+loops on each side, swap the sides). Search data:
 
 | n | `barbell1 n` | `barbell2 n` |
 |---|---|---|
@@ -798,6 +800,7 @@ n ≥ 2 (for n = 1 there is no expanding map). Search data:
 | 2 | 1.570147 | 1.324718 |
 | 3 | 1.397035 | 1.255423 |
 | 4 | 1.311216 | 1.213150 |
+| 5 | 1.258770 | 1.184276 (theorem) |
 
 **Proved: the upper bounds** (`Proven Examples/Barbell.lean`, `barbell1_upper`, `barbell2_upper`).
 For every n there is an irreducible train track map with the conjectured stretch factor. Both maps

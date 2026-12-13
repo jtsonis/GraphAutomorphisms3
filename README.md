@@ -361,7 +361,7 @@ completion has ρ ≥ c and the subtree is cut. The decision is exact:
   strongly connected block, power iteration gives an approximate Perron vector, rounded to an
   integer vector x ≥ 0, x ≠ 0. If b·(P x) ≥ a·x holds componentwise (checked exactly), then
   ρ(P) ≥ a/b, and every Q ≥ P also satisfies b·(Q x) ≥ a·x. (Pᵏx ≥ (a/b)ᵏx gives ‖Pᵏ‖ ≥ (a/b)ᵏ for
-  all k.) The same principle appears in Lean as `le_perronRoot_of_le_mulVec` (`Tetrahedron.lean`).
+  all k.) The same principle appears in Lean as `le_perronRoot_of_le_mulVec` (`PerronFrobenius/Subinvariant.lean`).
 * **Confirmation 2: exact elimination** (`rhoGeExact`). This is fraction-free (Bareiss) BigInt
   elimination of aI − bP. cI − P is a nonsingular M-matrix (ρ(P) < c) **iff** all its leading
   principal minors are positive. So a minor ≤ 0 proves ρ ≥ c.
@@ -622,6 +622,7 @@ The files are grouped by source:
 | `PerronFrobenius/Irreducible.lean` | API for irreducible ℕ-matrices: `perronRoot`, `isIrreducible_nat_iff` (walk characterisation), `isIrreducible_nat_iff_transGen` (strong connectivity), `perronRoot_mono` | background for §7.6 |
 | `PerronFrobenius/Finite.lean` | Finitely many Perron roots below any bound for irreducible ℕ-matrices of a given size (`finite_perronRoots_card`) | not used (Bestvina–Handel groundwork) |
 | `PerronFrobenius/Collapse.lean` | Bounded column differences in every power force equal left-eigenvector weights (`left_eigen_eq_of_bounded_diff`); collapsing an index (`collapseMatrix`) keeps a left eigenvector and the Perron root (`perronRoot_collapseMatrix`) | not used |
+| `PerronFrobenius/Subinvariant.lean` | Collatz–Wielandt lower bound: a nonnegative nonzero `x` with `μ x ≤ A x` gives `μ ≤ perronRoot A` (`le_perronRoot_of_le_mulVec`) | certificate principle (§7.6) |
 | `Preliminaries/HamSongLemma.lean` | **`Ham_Song`**: \|M\| − (n − 1) ≤ ρ(M)ⁿ for irreducible ℕ-matrices | **SMAX** (§7.1), probes (§12) |
 | `Preliminaries/TrainTrack.lean` | Graphs, edge paths, graph maps, transition and signed matrices, train tracks, homotopy equivalences; `card_succ_le_entrySum` (entry sum ≥ n + 1); `GraphMap.cycles_bijOn` (bijection on cycle space) | entry sum > NE (§7.1), mod-2 test (§7.10) |
 | `Preliminaries/OuterAutomorphism.lean` | Outer automorphism groups `OuterAut G = Aut(G)/Inn(G)` and `Out(Fₙ)` (`OutFn n`): the quotient API, the action on conjugacy classes, and the homomorphism `Out(Fₙ) → GL(n, ℤ)` (`OutFn.toGL`); `Out(Fₙ)` is nontrivial for `n ≥ 1` | not used |
@@ -642,7 +643,7 @@ The files are grouped by source:
 | `Preliminaries/RootsAndPolynomials.lean` | Lemmas on xⁿ − x − 1 and xⁿ − x^k − 1 | rose theorem |
 | `Proven Examples/RoseTheorem.lean` | n-rose (n ≥ 3): λ\* = largest root of xⁿ − x − 1 (`rose_theorem`, `rose_minimal_perron_root`) | proved case (§4) |
 | `Proven Examples/OnionTheorem.lean` | n-onion (n ≥ 3): λ\* = largest root of xⁿ − 2x − 1 (`onion_theorem`, `onion_min_stretchFactor`) | proved case (§4) |
-| `Proven Examples/Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above; `le_perronRoot_of_le_mulVec` (Collatz–Wielandt) | proved case (§4), certificate principle (§7.6) |
+| `Proven Examples/Tetrahedron.lean` | K₄: λ\* = plastic number (`tet_plastic_le_stretchFactor`), with a kernel-checked finite enumeration for entry sums 7–10 and Ham–Song above | proved case (§4), certificate principle (§7.6) |
 | `Proven Examples/Bouquet.lean` | n-bouquet (n loops at one vertex and two edges to a second vertex, n ≥ 1): λ\* = the root > 1 of xⁿ⁺¹ − x − 1, the rose root of rank n + 1 (`bouquet_min_stretchFactor`). The lower bound collapses one of the two edges (a valence-two homotopy) and applies the rose theorem; the optimal map sends both vertices to 0 | proved case (§4) |
 | `Proven Examples/Barbell.lean` | Upper bounds for the balanced barbells (§18): `barbell1 n` = n(0-0) 0-1 n(1-1) (n ≥ 2) has an irreducible train track map with stretch factor the root > 1 of x^(2n+1) − x^(2n) − x² − 1 (`barbell1_upper`), and `barbell2 n` = n(0-0) 0-1 0-1 n(1-1) (n ≥ 1) one with the root > 1 of x^(2n+1) − x^(2n) − 1 (`barbell2_upper`). The lower bounds are open | not used |
 

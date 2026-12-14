@@ -13,8 +13,9 @@ the **minimal stretch factor λ\*** of Γ: the least Perron root of the transiti
 irreducible, expanding train-track map f : Γ → Γ that is a homotopy equivalence. It reports λ\*
 exactly, counts the maps and transition matrices that attain it, and shows one such map. The `.lean`
 files are a Lean 4 / Mathlib development. They prove the matrix facts the search relies on, and they
-prove λ\* outright for six families of graphs (roses, onions, K₄, bouquets and the barbells
-`barbell1 n` = n(0-0) 0-1 n(1-1) and `barbell2 n` = n(0-0) 0-1 0-1 n(1-1)).
+prove λ\* outright for seven families of graphs (roses, onions, K₄, bouquets, the barbells
+`barbell1 n` = n(0-0) 0-1 n(1-1) and `barbell2 n` = n(0-0) 0-1 0-1 n(1-1), and the n-bracelets
+2[0-1] 2[1-2] ⋯ 2[(n-1)-0] for n ≥ 4).
 
 This README describes every part of `index.html`: the user interface, the cases settled without a
 search, the exhaustive search and every pruning rule in it, the exact arithmetic, the parallel
@@ -191,12 +192,15 @@ recognised for up to 30 edges and 30 vertices.
 | m-bouquet (2 vertices, m ≥ 1 loops at one of them, two edges joining them) | largest root of xᵐ⁺¹ − x − 1 | `Proven Examples/Bouquet.lean` |
 | barbell1 (2 vertices, k ≥ 2 loops at each, one edge joining them) | largest root of x²ᵏ⁺¹ − x²ᵏ − x² − 1 | `Proven Examples/Barbell1.lean` |
 | barbell2 (2 vertices, k ≥ 1 loops at each, two edges joining them) | largest root of x²ᵏ⁺¹ − x²ᵏ − 1 | `Proven Examples/Barbell2.lean` |
+| n-bracelet (n ≥ 4 vertices on a cycle, every cycle edge doubled, any labelling and orientation) | largest root of xⁿ − x − 1 | `Proven Examples/Bracelet.lean` |
 
 For these, `tryTheorem` takes the minimizing map from the Lean file (rose: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₀e₁;
 onion: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₁ē₀e₁; K₄: the map `tetEmap` of `Tetrahedron.lean`; m-bouquet with loops
 Lᵢ and stems S₀, S₁: both vertices ↦ the loop vertex, Lᵢ ↦ Lᵢ₊₁, L_{m−1} ↦ S₀S̄₁, S₀ ↦ L₀, S₁ ↦ f(L₀); barbell2 with loops Aᵢ at 0, Bᵢ at 1 and stems S₀, S₁ from 0 to 1: the
 vertices swap, A₀ ↦ S̄₀S₁, Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, B_{k−1} ↦ A₀, S₀ ↦ S̄₁, S₁ ↦ B₀S̄₀; barbell1 with loops Aᵢ at 0, Bᵢ at 1 and stem S from 0 to 1:
-the vertices swap, Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, B_{k−1} ↦ Ā₀SB₀S̄, S ↦ S̄A₀). It transports the map to
+the vertices swap, Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, B_{k−1} ↦ Ā₀SB₀S̄, S ↦ S̄A₀; n-bracelet with edges aᵢ, bᵢ
+from i to i + 1: i ↦ i + 1, aᵢ ↦ aᵢ₊₁, bᵢ ↦ bᵢ₊₁, a_{n−1} ↦ b₀, b_{n−1} ↦ a₀a₁b̄₁). The 3-bracelet is
+not covered: its λ\* is the root ≈ 1.2786 of x⁶ − x³ − x − 1, found by the search. It transports the map to
 the user's labelling and orientations. It then **re-verifies everything exactly on the user's
 graph**: each image is a reduced path with the right endpoints, M is irreducible (search from every
 edge), the map is a train track (`isTT`) and a homotopy equivalence (`stallingsFull`), and its Perron
@@ -679,10 +683,14 @@ The files are grouped by source:
 | `Proven Examples/Barbell1/Swap.lean` | `barbell1_lower_swap`: the vertices swap. A walk test vector whose roots are the stem and the loops whose image crosses the stem; it is the Perron eigenvector of the optimal map, so the bound is tight. When only one loop crosses the stem, a rank count on H₁ supplies a second letter in its image | proved case (§18) |
 | `Proven Examples/Barbell1/Identity.lean` | `barbell1_lower_id`: both vertices fixed. A walk test vector with the single root S gives λ ≥ the root of xⁿ(x − 1) = 2 | proved case (§18) |
 | `Proven Examples/Barbell1/Collapse.lean` | `barbell1_lower_collapse`: both vertices go to one vertex. A rank count on H₁ finds n rows crossing the stem twice; a ball-counting walk bound (n ≥ 3) or two explicit test vectors (n = 2) finish | proved case (§18) |
+| `Proven Examples/Bracelet.lean` | n-bracelet 2[0-1] 2[1-2] ⋯ 2[(n-1)-0] (n ≥ 4): λ\* = the root > 1 of xⁿ − x − 1 (`bracelet_min_stretchFactor`). The 3-bracelet (x⁶ − x³ − x − 1, ≈ 1.2786) is left to the search | proved case (§4) |
+| `Proven Examples/Bracelet/Upper.lean` | `bracelet_upper` (n ≥ 3): the rotation i ↦ i + 1, aᵢ ↦ aᵢ₊₁, bᵢ ↦ bᵢ₊₁, a_{n−1} ↦ b₀, b_{n−1} ↦ a₀a₁b̄₁. Explicit inverse, a phase in ℤ/2n for the train track property, a Hamiltonian cycle, and the eigenvector aᵢ ↦ λ^i, bᵢ ↦ λ^(n+i) | proved case (§4) |
+| `Proven Examples/Bracelet/Lower.lean` | `bracelet_lower` (n ≥ 4): Ham–Song above entry sum 2n + 3; below it a winding count leaves one bad pair, H₁ injectivity forces a rotation of the good pairs, a determinant on H₁ fixes the shape of the bad pair's images, and a depth test vector finishes (§17) | proved case (§4) |
 
 **What is and is not formalised.** The Lean files prove the matrix inequalities (Ham–Song,
 Perron–Frobenius, monotonicity, Collatz–Wielandt lower bounds) and the closed-form results (rose,
-onion, K₄, the n-bouquet, `barbell1 n` and `barbell2 n`; the page uses all six).
+onion, K₄, the n-bouquet, `barbell1 n`, `barbell2 n` and the n-bracelet for n ≥ 4; the page uses all
+seven).
 The JavaScript search itself (its enumeration and pruning rules §7.2–7.9, folding, and exact
 algebraic-number arithmetic) is not formalised. Its correctness rests on the arguments given in this
 README and in the code comments, and every pruning decision is confirmed with exact integer
@@ -788,6 +796,27 @@ proved and where it is used.
   ≥ 2 Σ_{j<n} μ^(−(n+j)), which beats a single walk of length ≤ m.
 * **Single-root bound** (`barbell1`, `Barbell1/Identity.lean`). One root S with M(S, S) ≥ 1 and a
   walk of length ≤ n to a row with M(x, S) ≥ 2 give μ ≤ 1 + 2μ⁻ⁿ, so λ ≥ the root of xⁿ(x − 1) = 2.
+* **Winding numbers on a cycle** (bracelet, `Bracelet.wind`). Project the graph onto the n-cycle
+  and count each letter ±1. A path from u to w then has winding ≡ w − u (mod n), with
+  |winding| ≤ length and the same parity. The two edges of a pair have images with the same
+  endpoints, so for n ≥ 4 their lengths cannot be 1 and 2 (`cost_ne_three`). With Ham–Song this
+  turns the entry-sum budget 2n + 1 … 2n + 3 into one *bad* pair; every other pair maps to single
+  letters (`unique_bad`).
+* **Rotation from H₁ injectivity** (bracelet, `Bracelet.rotation`). Two edges of a good pair map
+  to different single letters, since otherwise their difference cycle would die in H₁. So each good
+  pair maps onto one pair π r, and π is injective. Consecutive good pairs then share orientation,
+  and the vertex map is a rotation r ↦ r + k. The reflection case fails because it would leave a
+  closed set of edges in the transition graph, against irreducibility (`not_closed`).
+* **Determinant of the root rows** (bracelet, `Bracelet.det_unit`, `roots_shape`). The images of the
+  bad pair p run from q = p + k to q + 1. Their coordinates on the two edges of q form a 2 × 2
+  integer matrix, and H₁ surjectivity makes it unimodular, so both images wind once. With the
+  winding count this leaves one root image a single letter y of q and the other one of x c d̄,
+  c̄ d x or y x̄ y, where x is the other edge of q and c, d are the two edges of q ± 1.
+* **Depth test vectors** (bracelet, `Bracelet.root_le_perronRoot`). Follow each edge forward along
+  the good rows until it reaches the bad pair: its *depth* is the number of steps, its *tip* the
+  root edge it lands on. The vector v e = U(tip e)/μ^(depth e) makes every good row exact, so
+  Collatz–Wielandt reduces to the two root rows. The depth bound (≤ n − 1, and ≤ n − 2 away from
+  the pair hit by the single-letter root) closes them for each of the three shapes.
 * **Forbidden characteristic polynomials** (`Bouquet.charpoly_ne_of_lt`). The Perron root is a root
   of the characteristic polynomial (`charpoly_eval_perronRoot`). Suppose λ\* is the root of
   x^N − r(x). Then no valid matrix has characteristic polynomial x^N − q(x) with q(x) < r(x) for

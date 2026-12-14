@@ -86,6 +86,7 @@
         <option value="0-1 0-1 0-1 0-1">4-Onion</option>
         <option value="0-1 0-2 0-3 1-2 1-3 2-3">K₄</option>
         <option value="0-0 0-1 1-1">Barbell</option>
+        <option value="0-1 0-1 1-2 1-2 2-3 2-3 3-0 3-0">4-Bracelet</option>
         <option value="0-1 1-2 2-0">Cycle</option>
         <option value="0-1 1-2 1-3">Tree</option>
       </select>
@@ -1803,6 +1804,8 @@ function permutesVmaps(pi) {
                                           vertices, two edges between them)
      barbell1 (k ≥ 2)  Barbell1.lean      λ* = largest root of x²ᵏ⁺¹ − x²ᵏ − x² − 1 (k loops at each of
                                           two vertices, one edge between them)
+     n-bracelet (n ≥ 4) Bracelet.lean     λ* = largest root of xⁿ − x − 1 (an n-cycle with every edge
+                                          doubled; the 3-bracelet is left to the search)
    The minimizing map from the Lean file is transported to the user's labelling and orientation
    and then re-verified here exactly (graph map, train track, irreducible, homotopy equivalence,
    Perron root equal to the stated root).  If any check fails, the exhaustive search runs instead.
@@ -1865,6 +1868,37 @@ function theoremCase(g) {
       return { file: 'Barbell1.lean', path: 'Proven%20Examples/Barbell1.lean',
                family: 'barbell ' + k1 + '(0-0) 0-1 ' + k1 + '(1-1)', poly: poly1,
                phi: [1, 0], paths: p1, sigma: [0, 1], tau: loops0.concat(loops1, stems), flip: f1 };
+    }
+  }
+  if (g.nv >= 4 && n === 2 * g.nv && noLoops) {   /* n-bracelet: the cycle 0-1-…-(m−1)-0 with doubled edges */
+    var m2 = g.nv, cyc = [0], between = function (u, w) {
+      var r = []; for (var d = 0; d < n; d++) if ((g.src[d] === u && g.tgt[d] === w) || (g.src[d] === w && g.tgt[d] === u)) r.push(d);
+      return r;
+    };
+    var okC = true, nb = [];
+    for (var u = 0; u < m2 && okC; u++) {
+      var adj = [];
+      for (var w = 0; w < m2; w++) if (w !== u) { var bw = between(u, w).length; if (bw === 2) adj.push(w); else if (bw) okC = false; }
+      if (adj.length !== 2) okC = false;
+      nb.push(adj);
+    }
+    while (okC && cyc.length < m2) {                 /* walk around the cycle */
+      var cur = cyc[cyc.length - 1], prev = cyc.length > 1 ? cyc[cyc.length - 2] : -1;
+      var nxt = nb[cur][0] !== prev ? nb[cur][0] : nb[cur][1];
+      if (cyc.indexOf(nxt) >= 0) okC = false; else cyc.push(nxt);
+    }
+    if (okC && nb[cyc[m2 - 1]].indexOf(0) >= 0) {
+      var pc = [], tc = [], fc = [], i2;   /* Lean edges: aᵢ = (i, true) = i, bᵢ = (i, false) = m + i, from i to i + 1 */
+      for (i2 = 0; i2 < m2; i2++) pc.push(i2 + 1 < m2 ? [2 * (i2 + 1)] : [2 * m2]);                        /* aᵢ ↦ aᵢ₊₁, aₘ₋₁ ↦ b₀ */
+      for (i2 = 0; i2 < m2; i2++) pc.push(i2 + 1 < m2 ? [2 * (m2 + i2 + 1)] : [0, 2, 2 * (m2 + 1) + 1]); /* bᵢ ↦ bᵢ₊₁, bₘ₋₁ ↦ a₀ a₁ b̄₁ */
+      var pairs = [];
+      for (i2 = 0; i2 < m2; i2++) pairs.push(between(cyc[i2], cyc[(i2 + 1) % m2]));
+      for (var side = 0; side < 2; side++)
+        for (i2 = 0; i2 < m2; i2++) { var d2 = pairs[i2][side]; tc.push(d2); fc.push(g.src[d2] === cyc[i2] ? 0 : 1); }
+      var polyC = [-1n, -1n]; for (i2 = 2; i2 < m2; i2++) polyC.push(0n); polyC.push(1n);   /* xᵐ − x − 1 */
+      var phC = []; for (i2 = 0; i2 < m2; i2++) phC.push((i2 + 1) % m2);                      /* i ↦ i + 1 */
+      return { file: 'Bracelet.lean', path: 'Proven%20Examples/Bracelet.lean', family: m2 + '-bracelet', poly: polyC,
+               phi: phC, paths: pc, sigma: cyc, tau: tc, flip: fc };
     }
   }
   if (g.nv === 4 && n === 6 && noLoops) {

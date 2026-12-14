@@ -15,7 +15,7 @@ exactly, counts the maps and transition matrices that attain it, and shows one s
 files are a Lean 4 / Mathlib development. They prove the matrix facts the search relies on, and they
 prove λ\* outright for seven families of graphs (roses, onions, K₄, bouquets, the barbells
 `barbell1 n` = n(0-0) 0-1 n(1-1) and `barbell2 n` = n(0-0) 0-1 0-1 n(1-1), and the n-bracelets
-2[0-1] 2[1-2] ⋯ 2[(n-1)-0] for n ≥ 4).
+2[0-1] 2[1-2] ⋯ 2[(n-1)-0] for n ≥ 3).
 
 This README describes every part of `index.html`: the user interface, the cases settled without a
 search, the exhaustive search and every pruning rule in it, the exact arithmetic, the parallel
@@ -193,14 +193,15 @@ recognised for up to 30 edges and 30 vertices.
 | barbell1 (2 vertices, k ≥ 2 loops at each, one edge joining them) | largest root of x²ᵏ⁺¹ − x²ᵏ − x² − 1 | `Proven Examples/Barbell1.lean` |
 | barbell2 (2 vertices, k ≥ 1 loops at each, two edges joining them) | largest root of x²ᵏ⁺¹ − x²ᵏ − 1 | `Proven Examples/Barbell2.lean` |
 | n-bracelet (n ≥ 4 vertices on a cycle, every cycle edge doubled, any labelling and orientation) | largest root of xⁿ − x − 1 | `Proven Examples/Bracelet.lean` |
+| 3-bracelet (the triangle with every edge doubled) | largest root of x⁶ − x³ − x − 1 (≈ 1.2786) | `Proven Examples/Bracelet.lean` |
 
 For these, `tryTheorem` takes the minimizing map from the Lean file (rose: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₀e₁;
 onion: eᵢ ↦ eᵢ₊₁, e_{n−1} ↦ e₁ē₀e₁; K₄: the map `tetEmap` of `Tetrahedron.lean`; m-bouquet with loops
 Lᵢ and stems S₀, S₁: both vertices ↦ the loop vertex, Lᵢ ↦ Lᵢ₊₁, L_{m−1} ↦ S₀S̄₁, S₀ ↦ L₀, S₁ ↦ f(L₀); barbell2 with loops Aᵢ at 0, Bᵢ at 1 and stems S₀, S₁ from 0 to 1: the
 vertices swap, A₀ ↦ S̄₀S₁, Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, B_{k−1} ↦ A₀, S₀ ↦ S̄₁, S₁ ↦ B₀S̄₀; barbell1 with loops Aᵢ at 0, Bᵢ at 1 and stem S from 0 to 1:
 the vertices swap, Aᵢ ↦ Bᵢ, Bᵢ ↦ Aᵢ₊₁, B_{k−1} ↦ Ā₀SB₀S̄, S ↦ S̄A₀; n-bracelet with edges aᵢ, bᵢ
-from i to i + 1: i ↦ i + 1, aᵢ ↦ aᵢ₊₁, bᵢ ↦ bᵢ₊₁, a_{n−1} ↦ b₀, b_{n−1} ↦ a₀a₁b̄₁). The 3-bracelet is
-not covered: its λ\* is the root ≈ 1.2786 of x⁶ − x³ − x − 1, found by the search. It transports the map to
+from i to i + 1: i ↦ i + 1, aᵢ ↦ aᵢ₊₁, bᵢ ↦ bᵢ₊₁, a_{n−1} ↦ b₀, b_{n−1} ↦ a₀a₁b̄₁; 3-bracelet: i ↦ −i, a₀ ↦ ā₂,
+a₁ ↦ b̄₁, a₂ ↦ b̄₀, b₀ ↦ b̄₂, b₁ ↦ a₂a₀, b₂ ↦ a₁a₂). It transports the map to
 the user's labelling and orientations. It then **re-verifies everything exactly on the user's
 graph**: each image is a reduced path with the right endpoints, M is irreducible (search from every
 edge), the map is a train track (`isTT`) and a homotopy equivalence (`stallingsFull`), and its Perron
@@ -683,13 +684,16 @@ The files are grouped by source:
 | `Proven Examples/Barbell1/Swap.lean` | `barbell1_lower_swap`: the vertices swap. A walk test vector whose roots are the stem and the loops whose image crosses the stem; it is the Perron eigenvector of the optimal map, so the bound is tight. When only one loop crosses the stem, a rank count on H₁ supplies a second letter in its image | proved case (§18) |
 | `Proven Examples/Barbell1/Identity.lean` | `barbell1_lower_id`: both vertices fixed. A walk test vector with the single root S gives λ ≥ the root of xⁿ(x − 1) = 2 | proved case (§18) |
 | `Proven Examples/Barbell1/Collapse.lean` | `barbell1_lower_collapse`: both vertices go to one vertex. A rank count on H₁ finds n rows crossing the stem twice; a ball-counting walk bound (n ≥ 3) or two explicit test vectors (n = 2) finish | proved case (§18) |
-| `Proven Examples/Bracelet.lean` | n-bracelet 2[0-1] 2[1-2] ⋯ 2[(n-1)-0] (n ≥ 4): λ\* = the root > 1 of xⁿ − x − 1 (`bracelet_min_stretchFactor`). The 3-bracelet (x⁶ − x³ − x − 1, ≈ 1.2786) is left to the search | proved case (§4) |
+| `Proven Examples/Bracelet.lean` | n-bracelet 2[0-1] 2[1-2] ⋯ 2[(n-1)-0] (n ≥ 4): λ\* = the root > 1 of xⁿ − x − 1 (`bracelet_min_stretchFactor`); the 3-bracelet: λ\* = the root > 1 of x⁶ − x³ − x − 1, ≈ 1.2786 (`bracelet3_min_stretchFactor`) | proved case (§4) |
 | `Proven Examples/Bracelet/Upper.lean` | `bracelet_upper` (n ≥ 3): the rotation i ↦ i + 1, aᵢ ↦ aᵢ₊₁, bᵢ ↦ bᵢ₊₁, a_{n−1} ↦ b₀, b_{n−1} ↦ a₀a₁b̄₁. Explicit inverse, a phase in ℤ/2n for the train track property, a Hamiltonian cycle, and the eigenvector aᵢ ↦ λ^i, bᵢ ↦ λ^(n+i) | proved case (§4) |
+| `Proven Examples/Bracelet/Three.lean` | The 3-bracelet. Optimal map i ↦ −i, a₀ ↦ ā₂, a₁ ↦ b̄₁, a₂ ↦ b̄₀, b₀ ↦ b̄₂, b₁ ↦ a₂a₀, b₂ ↦ a₁a₂ (explicit inverse, legal turns, Hamiltonian cycle, eigenvector (λ², λ + 1, λ³, λ⁴, λ² + λ, λ⁵)). Lower bound: Ham–Song for entry sum ≥ 10, and a kernel-checked enumeration of the 340 608 candidates with entry sum ≤ 9, as for K₄, with a mod-2 homotopy-equivalence certificate (§17) | proved case (§4) |
+| `Proven Examples/Bracelet/Three/Check0.lean` … `Check3.lean` | The kernel checks of the 3-bracelet enumeration: one theorem `seg_abc_j` per segment of (a₀, a₁)-image pairs for the vertex map i ↦ (a, b, c), 111 segments in four files, chained by imports so that they build one at a time (§17) | proved case (§4) |
+| `Proven Examples/Bracelet/Three/Lower.lean` | `bracelet3_lower`: assembles the segments into `checkPhi` for all 27 vertex maps, reads a map's images off the enumeration (`leaf3`), and applies Ham–Song for entry sum ≥ 10 | proved case (§4) |
 | `Proven Examples/Bracelet/Lower.lean` | `bracelet_lower` (n ≥ 4): Ham–Song above entry sum 2n + 3; below it a winding count leaves one bad pair, H₁ injectivity forces a rotation of the good pairs, a determinant on H₁ fixes the shape of the bad pair's images, and a depth test vector finishes (§17) | proved case (§4) |
 
 **What is and is not formalised.** The Lean files prove the matrix inequalities (Ham–Song,
 Perron–Frobenius, monotonicity, Collatz–Wielandt lower bounds) and the closed-form results (rose,
-onion, K₄, the n-bouquet, `barbell1 n`, `barbell2 n` and the n-bracelet for n ≥ 4; the page uses all
+onion, K₄, the n-bouquet, `barbell1 n`, `barbell2 n` and the n-bracelet for n ≥ 3; the page uses all
 seven).
 The JavaScript search itself (its enumeration and pruning rules §7.2–7.9, folding, and exact
 algebraic-number arithmetic) is not formalised. Its correctness rests on the arguments given in this
@@ -817,6 +821,28 @@ proved and where it is used.
   root edge it lands on. The vector v e = U(tip e)/μ^(depth e) makes every good row exact, so
   Collatz–Wielandt reduces to the two root rows. The depth bound (≤ n − 1, and ≤ n − 2 away from
   the pair hit by the single-letter root) closes them for each of the three shapes.
+* **Mod-2 homotopy-equivalence certificates** (3-bracelet, `Bracelet.not_he_of_even`). An
+  enumeration of matrices alone can be fooled by maps that are irreducible train tracks but not
+  homotopy equivalences: on the 3-bracelet, 48 such maps (e.g. a₀ ↦ a₁b̄₁a₁) stretch by
+  2^(1/3) ≈ 1.2599 < λ\*. A cycle z with an odd entry whose image z·A under the signed matrix is
+  even rules a map out: z·A = 2w, w = u·A by surjectivity on H₁ (`cycles_bijOn`), so z = 2u by
+  injectivity, which has no odd entry. The enumeration tries the 15 nonzero 0/1 combinations of
+  a cycle basis.
+* **Exact eigenvector certificates in ℕ[λ]** (K₄, 3-bracelet). Maps that attain λ\* exactly
+  need an exact subinvariant vector. Each entry is a list of nonnegative coefficients of
+  1, λ, …, λ^(d−1); multiplication by λ is a fixed linear map on coefficients (for x⁶ − x³ − x − 1:
+  (c₀, …, c₅) ↦ (c₅, c₀ + c₅, c₁, c₂ + c₅, c₃, c₄)), so λv ≤ Mv is checked coefficient by
+  coefficient. The vectors come from a column of adj(xI − M) reduced modulo the polynomial; the
+  generator is untrusted, as the kernel re-checks every inequality.
+* **Segmented kernel checks** (3-bracelet, `Bracelet.all_seg`, `Bracelet.all_end`). The kernel
+  keeps memory for the whole of one declaration (about 1.3 MB per leaf checked here), and frees it
+  between declarations. A single `decide +kernel` over one vertex map ran out of memory at 15 GB;
+  split into one theorem per few (a₀, a₁)-image pairs, each needs at most about 4 GB above the
+  imports. The files holding the segments import each other in a chain, so that `lake` does not
+  run several of them at once.
+  `((L.drop a).take n).all f` for consecutive segments is glued by `all_seg`, and `all_end` closes
+  the list once the offset passes its length. The segment boundaries come from an untrusted
+  script; a wrong split only makes a theorem fail, never succeed.
 * **Forbidden characteristic polynomials** (`Bouquet.charpoly_ne_of_lt`). The Perron root is a root
   of the characteristic polynomial (`charpoly_eval_perronRoot`). Suppose λ\* is the root of
   x^N − r(x). Then no valid matrix has characteristic polynomial x^N − q(x) with q(x) < r(x) for

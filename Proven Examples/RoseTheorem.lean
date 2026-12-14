@@ -31,8 +31,8 @@ Dependency graph of the main proof (ρ := Perron root of `M`):
 * `entrySum_lower`               : n + 1 ≤ entrySum M                 (`card_succ_le_entrySum`)
 * `rose_large_entry_bound`       : n + 2 ≤ entrySum M → λ_n ≤ ρ
                                    (Ham–Song, and λ_n^n = λ_n + 1 < 3)
-* `entrySum_succ_classification` : entrySum M = n + 1 → ∃ k, 1 ≤ k < n ∧ ρ^n = ρ^k + 1
-* `RoseRoots.rose_root_minimal`  : finishes the n + 1 case
+* `entrySum_succ_classification` : entrySum M = n + 1 → ρ + 1 ≤ ρ^n
+* `RoseRoots.strictMonoOn_pow_sub_id` : finishes the n + 1 case (t ↦ t^n − t increases)
 * `candidate_*`                  : the candidate matrix is valid and attains λ_n
 
 The last part of the file realizes this by honest train track maps in the framework of
@@ -96,121 +96,72 @@ lemma rose_large_entry_bound (hn : 3 ≤ n) (hM : IsValidRoseTransition n M)
     pow_le_pow_left₀ hρnn hlt'.le n
   linarith
 
-lemma rose_sum_two_le
-    {α : Type*} [Fintype α] [DecidableEq α]
-    (f : α → ℕ) (a b : α) (hab : a ≠ b) :
-    f a + f b ≤ ∑ x, f x := by
-  classical
-  calc
-    f a + f b = ∑ x ∈ ({a, b} : Finset α), f x := by
-      rw [Finset.sum_pair hab]
-    _ ≤ ∑ x : α, f x := by
-      apply Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-      intro x hx hnot
-      exact Nat.zero_le _
+lemma rose_sum_two_le {α : Type*} [Fintype α] [DecidableEq α] (f : α → ℕ) (a b : α)
+    (hab : a ≠ b) : f a + f b ≤ ∑ x, f x := by
+  rw [← Finset.sum_pair hab]
+  exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => Nat.zero_le _
 
-lemma rose_exists_one_of_sum_one
-    {α : Type*} [Fintype α] [DecidableEq α]
-    (f : α → ℕ) (hsum : ∑ a, f a = 1) :
-    ∃ c, f c = 1 ∧ ∀ j, j ≠ c → f j = 0 := by
-  classical
-  have hex : ∃ c, 0 < f c := by
+lemma rose_exists_one_of_sum_one {α : Type*} [Fintype α] [DecidableEq α] (f : α → ℕ)
+    (hsum : ∑ a, f a = 1) : ∃ c, f c = 1 ∧ ∀ j, j ≠ c → f j = 0 := by
+  have hex : ∃ c, f c ≠ 0 := by
     by_contra h
     push Not at h
-    have hz : ∀ c, f c = 0 := by
-      intro c
-      have := h c
-      omega
-    have hzero : ∑ c, f c = 0 := Finset.sum_eq_zero fun c _ => hz c
-    omega
-  obtain ⟨c, hcpos⟩ := hex
+    rw [Finset.sum_eq_zero fun c _ => h c] at hsum
+    exact zero_ne_one hsum
+  obtain ⟨c, hc⟩ := hex
   have hle : f c ≤ ∑ a, f a :=
-    Finset.single_le_sum (f := f) (fun a _ => Nat.zero_le _) (Finset.mem_univ c)
-  have hc : f c = 1 := by omega
-  have hzero : ∀ j, j ≠ c → f j = 0 := by
-    intro j hj
-    by_contra hne
-    have hjpos : 0 < f j := by omega
-    have hpair := rose_sum_two_le f c j (Ne.symm hj)
-    omega
-  exact ⟨c, hc, hzero⟩
+    Finset.single_le_sum (fun a _ => Nat.zero_le (f a)) (Finset.mem_univ c)
+  refine ⟨c, by omega, fun j hj => ?_⟩
+  have := rose_sum_two_le f c j (Ne.symm hj)
+  omega
 
+/-- The case `entrySum M = n + 1`: one row `b` has sum `2`, every other row is a permutation row,
+and `ρ + 1 ≤ ρ^n`. The determinant of the abelianization gives a permutation `σ` with rows `i ≠ b`
+equal to `e_{σ i}` and `M b (σ b) = 1`. Along the permutation rows the Perron vector satisfies
+`v (σ i) = ρ v i`, so `v b = ρ^(n-1) v c` (`c = σ b`) and `v j ≥ ρ v c` for `j ≠ c`; row `b` then
+gives `ρ^n v c = ρ v b ≥ v c + ρ v c`. -/
 lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n M)
     (hsum : matrixEntrySum M = n + 1) :
-    ∃ k : ℕ, 1 ≤ k ∧ k < n ∧
-      perronRoot M hM.irreducible ^ n =
-        perronRoot M hM.irreducible ^ k + 1 := by
+    perronRoot M hM.irreducible + 1 ≤ perronRoot M hM.irreducible ^ n := by
   classical
   let ρ : ℝ := perronRoot M hM.irreducible
-  obtain ⟨v, w, hρpos, hvpos, hwpos, hMv0, hwM, hnorm, honly, hgeo, halg⟩ :=
-    perronRoot_spec M hM.irreducible
-  have hMv :
-      (M.map (Nat.cast : ℕ → ℝ)) *ᵥ v = ρ • v := hMv0
-  have hrowvec (i : Fin n) :
-      (∑ j : Fin n, (M i j : ℝ) * v j) = ρ * v i := by
+  have hρ1 : 1 < ρ := hM.expanding
+  obtain ⟨v, -, -, hvpos, -, hMv0, -⟩ := perronRoot_spec M hM.irreducible
+  have hMv : (M.map (Nat.cast : ℕ → ℝ)) *ᵥ v = ρ • v := hMv0
+  have hrowvec (i : Fin n) : (∑ j : Fin n, (M i j : ℝ) * v j) = ρ * v i := by
     have hi := congrFun hMv i
-    simpa [Matrix.mulVec, dotProduct, Matrix.map_apply,
-      Pi.smul_apply, smul_eq_mul] using hi
-  have hdeg : ∀ i : Fin n, 1 ≤ outDeg M i :=
-    fun i => one_le_outDeg M (isValid_pos_pow hM) i
-  have hdegsum : (∑ i : Fin n, outDeg M i) = n + 1 := by
-    simpa [matrixEntrySum, outDeg] using hsum
-  have hdelta : (∑ i : Fin n, (outDeg M i - 1)) = 1 := by
-    have haux :
-        (∑ i : Fin n, (outDeg M i - 1)) + n = n + 1 := by
-      calc
-        (∑ i : Fin n, (outDeg M i - 1)) + n =
-            ∑ i : Fin n, ((outDeg M i - 1) + 1) := by
-          rw [Finset.sum_add_distrib]; simp
-        _ = ∑ i : Fin n, outDeg M i := by
-          apply Finset.sum_congr rfl
-          intro i hi
-          exact Nat.sub_add_cancel (hdeg i)
-        _ = n + 1 := hdegsum
+    simpa [Matrix.mulVec, dotProduct, Matrix.map_apply, Pi.smul_apply, smul_eq_mul] using hi
+  /- The row `b` with sum `2`; all other rows have sum `1`. -/
+  have hdeg : ∀ i : Fin n, 1 ≤ outDeg M i := fun i => one_le_outDeg M (isValid_pos_pow hM) i
+  have hδsum : ∑ i : Fin n, (outDeg M i - 1) = 1 := by
+    have h : ∑ i : Fin n, (outDeg M i - 1) + ∑ _i : Fin n, 1 = ∑ i : Fin n, outDeg M i := by
+      rw [← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun i _ => Nat.sub_add_cancel (hdeg i)
+    have h2 : ∑ i : Fin n, outDeg M i = n + 1 := by simpa [matrixEntrySum, outDeg] using hsum
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] at h
     omega
-  let δ : Fin n → ℕ := fun i => outDeg M i - 1
-  have hδsum : (∑ i : Fin n, δ i) = 1 := by
-    simpa [δ] using hdelta
-  obtain ⟨b, hbδ, hδzero⟩ := rose_exists_one_of_sum_one δ hδsum
-  have hbdeg : outDeg M b = 2 := by
-    dsimp [δ] at hbδ
-    omega
+  obtain ⟨b, hbδ, hδzero⟩ := rose_exists_one_of_sum_one (fun i => outDeg M i - 1) hδsum
+  have hbdeg : outDeg M b = 2 := by have := hdeg b; omega
   have hrowdeg : ∀ i : Fin n, i ≠ b → outDeg M i = 1 := by
     intro i hi
-    have hz := hδzero i hi
-    have hi1 := hdeg i
-    dsimp [δ] at hz
+    have h1 := hdeg i
+    have h2 := hδzero i hi
     omega
+  /- The determinant of the abelianization: a permutation `σ` with `A i (σ i) ≠ 0` for all `i`,
+  rows `i ≠ b` equal to `e_{σ i}`, and `|A b (σ b)| = 1`. -/
   obtain ⟨A, hAunit, hAentry⟩ := hM.abelianization
   have hdetFormula :
-      A.det =
-        ∑ π : Equiv.Perm (Fin n),
-          (↑↑(Equiv.Perm.sign π) : ℤ) *
-            ∏ i : Fin n, A i (π i) := by
+      A.det = ∑ π : Equiv.Perm (Fin n),
+        (↑↑(Equiv.Perm.sign π) : ℤ) * ∏ i : Fin n, A i (π i) := by
     rw [← Matrix.det_transpose, Matrix.det_apply']
     simp [Matrix.transpose_apply]
   have hdetNZ : A.det ≠ 0 := by
     rcases Int.isUnit_iff.mp hAunit with h | h <;> simp [h]
-  have hsumNZ :
-      (∑ π : Equiv.Perm (Fin n),
-        (↑↑(Equiv.Perm.sign π) : ℤ) *
-          ∏ i : Fin n, A i (π i)) ≠ 0 := by
-    rw [← hdetFormula]
-    exact hdetNZ
-  have hexterm :
-      ∃ σ : Equiv.Perm (Fin n),
-        (↑↑(Equiv.Perm.sign σ) : ℤ) *
-          ∏ i : Fin n, A i (σ i) ≠ 0 := by
+  obtain ⟨σ, hterm⟩ : ∃ σ : Equiv.Perm (Fin n),
+      (↑↑(Equiv.Perm.sign σ) : ℤ) * ∏ i : Fin n, A i (σ i) ≠ 0 := by
     by_contra h
-    have hz :
-        ∀ π : Equiv.Perm (Fin n),
-          (↑↑(Equiv.Perm.sign π) : ℤ) *
-            ∏ i : Fin n, A i (π i) = 0 := by
-      intro π
-      by_contra hne
-      exact h ⟨π, hne⟩
-    exact hsumNZ (Finset.sum_eq_zero fun π hπ => hz π)
-  obtain ⟨σ, hterm⟩ := hexterm
+    push Not at h
+    exact hdetNZ (hdetFormula.trans (Finset.sum_eq_zero fun π _ => h π))
   have hprodNZ : (∏ i : Fin n, A i (σ i)) ≠ 0 := by
     intro hz
     apply hterm
@@ -220,76 +171,51 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
     exact hprodNZ (Finset.prod_eq_zero (Finset.mem_univ i) hi)
   have hMsel : ∀ i : Fin n, i ≠ b → M i (σ i) = 1 := by
     intro i hi
-    have hposAbs : (0 : ℤ) < |A i (σ i)| :=
-      abs_pos.mpr (hfactorNZ i)
+    have hposAbs : (0 : ℤ) < |A i (σ i)| := abs_pos.mpr (hfactorNZ i)
     have hposCast : (0 : ℤ) < (M i (σ i) : ℤ) :=
       lt_of_lt_of_le hposAbs (hAentry i (σ i)).1
-    have hpos : 0 < M i (σ i) := by
-      exact_mod_cast hposCast
-    have hle : M i (σ i) ≤ outDeg M i := by
-      unfold outDeg
-      exact Finset.single_le_sum (f := fun j => M i j)
-        (fun j _ => Nat.zero_le _) (Finset.mem_univ (σ i))
+    have hpos : 0 < M i (σ i) := by exact_mod_cast hposCast
+    have hle : M i (σ i) ≤ outDeg M i :=
+      Finset.single_le_sum (f := fun j => M i j) (fun j _ => Nat.zero_le _)
+        (Finset.mem_univ (σ i))
     rw [hrowdeg i hi] at hle
     omega
-  have hMzero :
-      ∀ i : Fin n, i ≠ b → ∀ j : Fin n, j ≠ σ i → M i j = 0 := by
+  have hMzero : ∀ i : Fin n, i ≠ b → ∀ j : Fin n, j ≠ σ i → M i j = 0 := by
     intro i hi j hj
-    have hpair :
-        M i (σ i) + M i j ≤ outDeg M i := by
-      unfold outDeg
-      exact rose_sum_two_le (fun x => M i x) (σ i) j (Ne.symm hj)
+    have hpair : M i (σ i) + M i j ≤ outDeg M i :=
+      rose_sum_two_le (fun x => M i x) (σ i) j (Ne.symm hj)
     rw [hMsel i hi, hrowdeg i hi] at hpair
     omega
-  have hAzero :
-      ∀ i : Fin n, i ≠ b → ∀ j : Fin n, j ≠ σ i → A i j = 0 := by
+  have hAzero : ∀ i : Fin n, i ≠ b → ∀ j : Fin n, j ≠ σ i → A i j = 0 := by
     intro i hi j hj
-    have hle : |A i j| ≤ 0 := by
-      have h1 := (hAentry i j).1
-      rw [hMzero i hi j hj, Nat.cast_zero] at h1
-      exact h1
-    have hz : |A i j| = 0 := le_antisymm hle (abs_nonneg _)
-    exact abs_eq_zero.mp hz
-  have hother :
-      ∀ π : Equiv.Perm (Fin n), π ≠ σ →
-        ∏ i : Fin n, A i (π i) = 0 := by
+    have h1 := (hAentry i j).1
+    rw [hMzero i hi j hj, Nat.cast_zero] at h1
+    exact abs_eq_zero.mp (le_antisymm h1 (abs_nonneg _))
+  have hother : ∀ π : Equiv.Perm (Fin n), π ≠ σ → ∏ i : Fin n, A i (π i) = 0 := by
     intro π hπ
     by_contra hπprod
-    have hπfactor : ∀ i : Fin n, A i (π i) ≠ 0 := by
-      intro i hi
-      exact hπprod (Finset.prod_eq_zero (Finset.mem_univ i) hi)
+    have hπfactor : ∀ i : Fin n, A i (π i) ≠ 0 := fun i hi =>
+      hπprod (Finset.prod_eq_zero (Finset.mem_univ i) hi)
     have hagree : ∀ i : Fin n, i ≠ b → π i = σ i := by
       intro i hi
       by_contra hne
       exact hπfactor i (hAzero i hi (π i) hne)
-    have heq : π = σ := by
-      refine Equiv.ext fun i => ?_
-      by_cases hi : i = b
-      · subst i
-        obtain ⟨j, hj⟩ := σ.surjective (π b)
-        have hjb : j = b := by
-          by_contra hjb
-          have hπj : π j = σ j := hagree j hjb
-          exact hjb (π.injective (hπj.trans hj))
-        have hσb_eq : σ b = π b := by
-          rw [hjb] at hj
-          exact hj
-        exact hσb_eq.symm
-      · exact hagree i hi
-    exact hπ heq
-  let ε : ℤ := ↑↑(Equiv.Perm.sign σ)
-  have hdetEq :
-      A.det = ε * ∏ i : Fin n, A i (σ i) := by
+    apply hπ
+    refine Equiv.ext fun i => ?_
+    by_cases hi : i = b
+    · subst i
+      obtain ⟨j, hj⟩ := σ.surjective (π b)
+      have hjb : j = b := by
+        by_contra hjb
+        exact hjb (π.injective ((hagree j hjb).trans hj))
+      rw [hjb] at hj
+      exact hj.symm
+    · exact hagree i hi
+  have hdetEq : A.det = (↑↑(Equiv.Perm.sign σ) : ℤ) * ∏ i : Fin n, A i (σ i) := by
     rw [hdetFormula]
     exact Finset.sum_eq_single_of_mem σ (Finset.mem_univ σ) (by
-      intro π hπ hne
+      intro π _ hne
       simp [hother π hne])
-  have hεunit : IsUnit ε := by
-    exact ⟨Equiv.Perm.sign σ, rfl⟩
-  have hεabs : |ε| = 1 := by
-    rcases Int.isUnit_iff.mp hεunit with h | h <;> simp [h]
-  have hdetAbs : |A.det| = 1 := by
-    rcases Int.isUnit_iff.mp hAunit with h | h <;> simp [h]
   have hAabs : ∀ i : Fin n, i ≠ b → |A i (σ i)| = 1 := by
     intro i hi
     have hle : |A i (σ i)| ≤ 1 := by
@@ -299,306 +225,129 @@ lemma entrySum_succ_classification (hn : 3 ≤ n) (hM : IsValidRoseTransition n 
     have hpos : 0 < |A i (σ i)| := abs_pos.mpr (hfactorNZ i)
     have hge : 1 ≤ |A i (σ i)| := hpos
     exact le_antisymm hle hge
-  have hprodabs :
-      |∏ i : Fin n, A i (σ i)| = |A b (σ b)| := by
-    calc
-      |∏ i : Fin n, A i (σ i)| =
-          ∏ i : Fin n, |A i (σ i)| := by
-        exact Finset.abs_prod _ _
-      _ = ∏ i : Fin n, (if i = b then |A b (σ b)| else 1) := by
-        apply Finset.prod_congr rfl
-        intro i hi
-        by_cases hib : i = b
-        · subst i
-          simp
-        · simp [hib, hAabs i hib]
-      _ = |A b (σ b)| := by
-        rw [Fintype.prod_ite_eq_ite_exists
-          (p := fun i : Fin n => i = b)
-          (h := by
-            intro i j hi hj
-            exact hi.trans hj.symm)
-          (a := |A b (σ b)|)]
-        simp
+  have hdetAbs : |A.det| = 1 := by
+    rcases Int.isUnit_iff.mp hAunit with h | h <;> simp [h]
+  have hsignAbs : |(↑↑(Equiv.Perm.sign σ) : ℤ)| = 1 := by
+    rcases Int.isUnit_iff.mp (Units.isUnit (Equiv.Perm.sign σ)) with h | h <;> simp [h]
+  have hprodAbs : |∏ i : Fin n, A i (σ i)| = |A b (σ b)| := by
+    rw [Finset.abs_prod,
+      ← Finset.mul_prod_erase Finset.univ (fun i => |A i (σ i)|) (Finset.mem_univ b),
+      Finset.prod_congr rfl (fun i hi => hAabs i (Finset.ne_of_mem_erase hi)),
+      Finset.prod_const_one, mul_one]
   have hbranchAbs : |A b (σ b)| = 1 := by
-    have h := hdetAbs
-    rw [hdetEq, abs_mul] at h
-    change |ε| * |∏ i : Fin n, A i (σ i)| = 1 at h
-    rw [hεabs, hprodabs] at h
-    simpa using h
-  let c : Fin n := σ b
-  have hcMle : M b c ≤ 2 := by
-    have hle : M b c ≤ outDeg M b := by
-      unfold outDeg
-      exact Finset.single_le_sum (f := fun j => M b j)
-        (fun j _ => Nat.zero_le _) (Finset.mem_univ c)
-    rw [hbdeg] at hle
-    exact hle
-  have hcMge : (1 : ℤ) ≤ (M b c : ℤ) := by
-    have h := (hAentry b c).1
-    rw [hbranchAbs] at h
-    exact h
-  have hEvenbc : Even ((M b c : ℤ) - 1) := by
-    have h := (hAentry b c).2
-    rw [hbranchAbs] at h
-    exact h
-  obtain ⟨z, hz⟩ := hEvenbc
-  have hMbcZ : (M b c : ℤ) = 1 := by
-    have hleZ : (M b c : ℤ) ≤ 2 := by
-      exact_mod_cast hcMle
-    omega
+    have h := congrArg (fun x : ℤ => |x|) hdetEq
+    simp only [abs_mul, hsignAbs, one_mul, hprodAbs, hdetAbs] at h
+    exact h.symm
+  /- `M b c` is odd and at most `2`, so `M b c = 1`. -/
+  obtain ⟨c, hc⟩ : ∃ c, σ b = c := ⟨_, rfl⟩
   have hMbc : M b c = 1 := by
-    exact_mod_cast hMbcZ
-  let f' : Fin n → ℕ := fun j => if j = c then 0 else M b j
-  have hsplit : outDeg M b = (∑ j : Fin n, f' j) + 1 := by
-    unfold outDeg
-    calc
-      ∑ j : Fin n, M b j =
-          ∑ j : Fin n,
-            ((if j = c then 0 else M b j) +
-              (if j = c then 1 else 0)) := by
-        apply Finset.sum_congr rfl
-        intro j hj
-        by_cases hjc : j = c
-        · subst j
-          simp [hMbc]
-        · simp [hjc]
-      _ = (∑ j : Fin n, f' j) + 1 := by
-        simp [f', Finset.sum_add_distrib]
-  have hsumF' : (∑ j : Fin n, f' j) = 1 := by
-    rw [hbdeg] at hsplit
-    omega
-  obtain ⟨d, hd, hdzero⟩ := rose_exists_one_of_sum_one f' hsumF'
-  have hdc : d ≠ c := by
-    intro h
-    subst d
-    simp [f'] at hd
-  have hMbd : M b d = 1 := by
-    simpa [f', hdc] using hd
-  have hBzero :
-      ∀ j : Fin n, j ≠ c → j ≠ d → M b j = 0 := by
-    intro j hjc hjd
-    have hz := hdzero j hjd
-    simpa [f', hjc] using hz
-  have hstep : ∀ i : Fin n, i ≠ b →
-      ρ * v i = v (σ i) := by
+    rw [← hc]
+    have hle : M b (σ b) ≤ outDeg M b :=
+      Finset.single_le_sum (f := fun j => M b j) (fun j _ => Nat.zero_le _)
+        (Finset.mem_univ (σ b))
+    rw [hbdeg] at hle
+    have hge : (1 : ℤ) ≤ (M b (σ b) : ℤ) := by
+      have h := (hAentry b (σ b)).1
+      rw [hbranchAbs] at h
+      exact h
+    have hev : Even ((M b (σ b) : ℤ) - 1) := by
+      have h := (hAentry b (σ b)).2
+      rw [hbranchAbs] at h
+      exact h
+    obtain ⟨z, hz⟩ := hev
+    have hle' : (M b (σ b) : ℤ) ≤ 2 := by exact_mod_cast hle
+    have h1 : (M b (σ b) : ℤ) = 1 := by omega
+    exact_mod_cast h1
+  /- The Perron vector along the permutation rows. -/
+  have hstep : ∀ i : Fin n, i ≠ b → v (σ i) = ρ * v i := by
     intro i hi
-    have hsumrow :
-        (∑ j : Fin n, (M i j : ℝ) * v j) = v (σ i) := by
+    have hsumrow : (∑ j : Fin n, (M i j : ℝ) * v j) = v (σ i) := by
       rw [Finset.sum_eq_single (σ i)]
       · simp [hMsel i hi]
-      · intro j hj hji
+      · intro j _ hji
         rw [hMzero i hi j hji]
         simp
       · intro hnot
         exact (hnot (Finset.mem_univ (σ i))).elim
-    exact (hrowvec i).symm.trans hsumrow
-  have hcd : c ≠ d := Ne.symm hdc
-  have hbranchEq : ρ * v b = v c + v d := by
-    have hzero :
-        ∀ j ∈ (Finset.univ : Finset (Fin n)),
-          j ∉ ({c, d} : Finset (Fin n)) →
-            (M b j : ℝ) * v j = 0 := by
-      intro j hj hnot
-      have hjc : j ≠ c := by
-        intro h
-        exact hnot (by simp [h])
-      have hjd : j ≠ d := by
-        intro h
-        exact hnot (by simp [h])
-      rw [hBzero j hjc hjd]
-      simp
-    have hsumrow :
-        (∑ j : Fin n, (M b j : ℝ) * v j) = v c + v d := by
-      rw [← Finset.sum_subset (Finset.subset_univ _) hzero,
-        Finset.sum_pair hcd, hMbc, hMbd]
-      simp
-    exact (hrowvec b).symm.trans hsumrow
-  have hwalk :
-      ∀ (x : Fin n) (k : ℕ),
-        0 < (M ^ k) x b → ∃ t : ℕ, (σ ^ t) x = b := by
-    intro x k
-    induction k generalizing x with
-    | zero =>
-        intro h
-        by_cases hxb : x = b
-        · exact ⟨0, by simp [hxb]⟩
-        · simp [pow_zero, hxb] at h
-    | succ k ih =>
-        intro h
-        by_cases hxb : x = b
-        · exact ⟨0, by simp [hxb]⟩
-        · obtain ⟨y, hxy, hyb⟩ := exists_first_edge M h
-          have hy : y = σ x := by
-            by_contra hne
-            have hz := hMzero x hxb y hne
-            omega
-          rw [hy] at hyb
-          obtain ⟨t, ht⟩ := ih (σ x) hyb
-          refine ⟨t + 1, ?_⟩
-          rw [pow_succ, Equiv.Perm.mul_apply]
-          exact ht
-  have hsame : ∀ x : Fin n, Equiv.Perm.SameCycle σ x b := by
-    intro x
-    obtain ⟨k, hk, hpos⟩ := isValid_pos_pow hM x b
-    obtain ⟨t, ht⟩ := hwalk x k hpos
-    exact ⟨(t : ℤ), by simpa using ht⟩
-  have hn0 : 0 < n := by omega
-  have hn1 : 1 < n := by omega
-  let z0 : Fin n := ⟨0, hn0⟩
-  let z1 : Fin n := ⟨1, hn1⟩
-  have hz01 : z0 ≠ z1 := by
-    intro h
-    have hh := congrArg Fin.val h
-    simp [z0, z1] at hh
-  have hexne : ∃ x : Fin n, x ≠ b := by
-    by_cases hz : z0 = b
-    · exact ⟨z1, by
-        intro h
-        exact hz01 (hz.trans h.symm)⟩
-    · exact ⟨z0, hz⟩
-  obtain ⟨x, hxb⟩ := hexne
-  have hσb : σ b ≠ b := by
-    intro hfix
-    have hxeq : x = b :=
-      Equiv.Perm.SameCycle.eq_of_right (hsame x) hfix
-    exact hxb hxeq
-  have hcycle : σ.IsCycle := by
-    apply (Equiv.Perm.isCycle_iff_sameCycle hσb).2
-    intro y
-    constructor
-    · intro hrel hfix
-      have hfixb : σ b = b :=
-        (Equiv.Perm.SameCycle.apply_eq_self_iff hrel).mpr hfix
-      exact hσb hfixb
-    · intro hy
-      exact (hsame y).symm
-  have hmove : ∀ y : Fin n, σ y ≠ y := by
-    intro y hfix
-    have hfixb : σ b = b :=
-      (Equiv.Perm.SameCycle.apply_eq_self_iff (hsame y).symm).mpr hfix
-    exact hσb hfixb
-  have hsupp : σ.support = Finset.univ := by
-    ext y
-    simp [hmove y]
-  have horder : orderOf σ = n := by
-    calc
-      orderOf σ = σ.support.card := hcycle.orderOf
-      _ = n := by rw [hsupp]; simp
-  have hnohit :
-      ∀ j : ℕ, j + 1 < n → (σ ^ j) c ≠ b := by
-    intro j hj hbad
-    have hfix : (σ ^ (j + 1)) b = b := by
-      calc
-        (σ ^ (j + 1)) b = (σ ^ j * σ) b := by rw [pow_succ]
-        _ = (σ ^ j) c := by simp [c, Equiv.Perm.mul_apply]
-        _ = b := hbad
-    have hone : σ ^ (j + 1) = 1 :=
-      (hcycle.pow_eq_one_iff' hσb).2 hfix
-    have hdiv : orderOf σ ∣ j + 1 :=
-      orderOf_dvd_of_pow_eq_one hone
-    have hnle : n ≤ j + 1 := by
-      rw [← horder]
-      exact Nat.le_of_dvd (by omega) hdiv
-    omega
-  obtain ⟨t, ht, htd⟩ := (hsame d).symm.exists_pow_eq'
-  have htlt : t < n := by
-    simpa [horder] using ht
-  have htne : t ≠ 1 := by
-    intro ht1
-    have hσbd : σ b = d := by
-      simpa [ht1] using htd
-    exact hdc (by simpa [c] using hσbd.symm)
-  have hcyclePow : σ ^ n = 1 := by
-    simpa [horder] using (pow_orderOf_eq_one σ)
-  have hback : (σ ^ (n - 1)) c = b := by
-    calc
-      (σ ^ (n - 1)) c = (σ ^ (n - 1)) (σ b) := by simp [c]
-      _ = (σ ^ (n - 1) * σ) b := by simp [Equiv.Perm.mul_apply]
-      _ = (σ ^ (n - 1 + 1)) b := by rw [← pow_succ]
-      _ = (σ ^ n) b := by
-        rw [show n - 1 + 1 = n by omega]
-      _ = b := by rw [hcyclePow]; simp
-  have hiter :
-      ∀ m : ℕ, m ≤ n - 1 →
-        v ((σ ^ m) c) = ρ ^ m * v c := by
-    intro m
-    induction m with
-    | zero =>
-        intro hm
-        simp
-    | succ m ih =>
-        intro hm
-        have hnot : (σ ^ m) c ≠ b := hnohit m (by omega)
-        have hs := hstep ((σ ^ m) c) hnot
-        calc
-          v ((σ ^ (m + 1)) c) =
-              v (σ ((σ ^ m) c)) := by
-                simp [pow_succ', Equiv.Perm.mul_apply]
-          _ = ρ * v ((σ ^ m) c) := hs.symm
-          _ = ρ * (ρ ^ m * v c) := by rw [ih (by omega)]
-          _ = ρ ^ (m + 1) * v c := by rw [pow_succ']; ring
+    rw [← hsumrow, hrowvec i]
+  have hpre : ∀ j : Fin n, j ≠ c → σ.symm j ≠ b := by
+    intro j hj h
+    apply hj
+    rw [← hc, ← h, Equiv.apply_symm_apply]
+  /- `v` is smallest at `c`: any other entry is `ρ > 1` times another entry. -/
+  have hmin : ∀ i : Fin n, v c ≤ v i := by
+    obtain ⟨p, -, hp⟩ := Finset.exists_min_image Finset.univ v Finset.univ_nonempty
+    have hpc : p = c := by
+      by_contra hpc
+      have h1 := hstep (σ.symm p) (hpre p hpc)
+      rw [Equiv.apply_symm_apply] at h1
+      have h2 := hp (σ.symm p) (Finset.mem_univ _)
+      have h3 := hvpos (σ.symm p)
+      nlinarith
+    intro i
+    rw [← hpc]
+    exact hp i (Finset.mem_univ i)
+  have hkey : ∀ j : Fin n, j ≠ c → ρ * v c ≤ v j := by
+    intro j hj
+    have h1 := hstep (σ.symm j) (hpre j hj)
+    rw [Equiv.apply_symm_apply] at h1
+    rw [h1]
+    exact mul_le_mul_of_nonneg_left (hmin _) (by linarith)
+  /- `v b = ρ^(n-1) v c`: compare `∏ v ∘ σ` with `∏ v`. -/
   have hvb : v b = ρ ^ (n - 1) * v c := by
-    simpa [hback] using hiter (n - 1) (by omega)
-  have hρpowSucc : ρ ^ n = ρ * ρ ^ (n - 1) := by
+    have hperm : ∏ i, v (σ i) = ∏ i, v i := Equiv.prod_comp σ v
+    have hrest : ∏ i ∈ Finset.univ.erase b, v (σ i) =
+        ρ ^ (n - 1) * ∏ i ∈ Finset.univ.erase b, v i := by
+      rw [Finset.prod_congr rfl (fun i hi => hstep i (Finset.ne_of_mem_erase hi)),
+        Finset.prod_mul_distrib, Finset.prod_const, Finset.card_erase_of_mem (Finset.mem_univ b),
+        Finset.card_univ, Fintype.card_fin]
+    rw [← Finset.mul_prod_erase Finset.univ (fun i => v (σ i)) (Finset.mem_univ b),
+      ← Finset.mul_prod_erase Finset.univ v (Finset.mem_univ b), hrest, hc] at hperm
+    have hP : 0 < ∏ i ∈ Finset.univ.erase b, v i := Finset.prod_pos fun i _ => hvpos i
+    have h2 : (ρ ^ (n - 1) * v c) * ∏ i ∈ Finset.univ.erase b, v i =
+        v b * ∏ i ∈ Finset.univ.erase b, v i := by
+      rw [← hperm]
+      ring
+    exact (mul_right_cancel₀ hP.ne' h2).symm
+  /- Row `b`: `ρ v b = v c + ∑_{j ≠ c} M b j v j ≥ v c + ρ v c`. -/
+  have hsplit : (M b c : ℝ) * v c + ∑ j ∈ Finset.univ.erase c, (M b j : ℝ) * v j =
+      ∑ j, (M b j : ℝ) * v j :=
+    Finset.add_sum_erase Finset.univ (fun j => (M b j : ℝ) * v j) (Finset.mem_univ c)
+  have hcount : ∑ j ∈ Finset.univ.erase c, (M b j : ℝ) = 1 := by
+    have h : M b c + ∑ j ∈ Finset.univ.erase c, M b j = ∑ j, M b j :=
+      Finset.add_sum_erase Finset.univ (fun j => M b j) (Finset.mem_univ c)
+    have h2 : ∑ j, M b j = 2 := hbdeg
+    have h' : ∑ j ∈ Finset.univ.erase c, M b j = 1 := by omega
+    exact_mod_cast h'
+  have hge : ρ * v c ≤ ∑ j ∈ Finset.univ.erase c, (M b j : ℝ) * v j := by
+    calc ρ * v c = ∑ j ∈ Finset.univ.erase c, (M b j : ℝ) * (ρ * v c) := by
+          rw [← Finset.sum_mul, hcount, one_mul]
+      _ ≤ ∑ j ∈ Finset.univ.erase c, (M b j : ℝ) * v j :=
+          Finset.sum_le_sum fun j hj =>
+            mul_le_mul_of_nonneg_left (hkey j (Finset.ne_of_mem_erase hj)) (Nat.cast_nonneg _)
+  have hρn : ρ ^ n = ρ * ρ ^ (n - 1) := by
     rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ n)]
-  by_cases ht0 : t = 0
-  · have hdb : d = b := by
-      have h' : b = d := by simpa [ht0] using htd
-      exact h'.symm
-    have hmul :
-        ρ ^ n * v c = (ρ ^ (n - 1) + 1) * v c := by
-      calc
-        ρ ^ n * v c = ρ * (ρ ^ (n - 1) * v c) := by
-          rw [hρpowSucc]
-          ring
-        _ = ρ * v b := by rw [← hvb]
-        _ = v c + v d := hbranchEq
-        _ = (ρ ^ (n - 1) + 1) * v c := by
-          rw [hdb, hvb]
-          ring
-    have hpow :
-        ρ ^ n = ρ ^ (n - 1) + 1 :=
-      mul_right_cancel₀ (ne_of_gt (hvpos c)) hmul
-    refine ⟨n - 1, by omega, by omega, ?_⟩
-    dsimp [ρ] at hpow
-    exact hpow
-  · have htge : 2 ≤ t := by omega
-    have hdt : (σ ^ (t - 1)) c = d := by
-      calc
-        (σ ^ (t - 1)) c = (σ ^ (t - 1)) (σ b) := by simp [c]
-        _ = (σ ^ (t - 1) * σ) b := by simp [Equiv.Perm.mul_apply]
-        _ = (σ ^ ((t - 1) + 1)) b := by rw [← pow_succ]
-        _ = (σ ^ t) b := by rw [show t - 1 + 1 = t by omega]
-        _ = d := htd
-    have hvd : v d = ρ ^ (t - 1) * v c := by
-      simpa [hdt] using hiter (t - 1) (by omega)
-    have hmul :
-        ρ ^ n * v c = (ρ ^ (t - 1) + 1) * v c := by
-      calc
-        ρ ^ n * v c = ρ * (ρ ^ (n - 1) * v c) := by
-          rw [hρpowSucc]
-          ring
-        _ = ρ * v b := by rw [← hvb]
-        _ = v c + v d := hbranchEq
-        _ = (ρ ^ (t - 1) + 1) * v c := by
-          rw [hvd]
-          ring
-    have hpow :
-        ρ ^ n = ρ ^ (t - 1) + 1 :=
-      mul_right_cancel₀ (ne_of_gt (hvpos c)) hmul
-    refine ⟨t - 1, by omega, by omega, ?_⟩
-    dsimp [ρ] at hpow
-    exact hpow
+  have hvc := hvpos c
+  rw [hMbc, Nat.cast_one, one_mul] at hsplit
+  have hfinal : (ρ + 1) * v c ≤ ρ ^ n * v c := by
+    calc (ρ + 1) * v c = v c + ρ * v c := by ring
+      _ ≤ v c + ∑ j ∈ Finset.univ.erase c, (M b j : ℝ) * v j := by linarith
+      _ = ρ * v b := by rw [hsplit, hrowvec b]
+      _ = ρ ^ n * v c := by rw [hvb, hρn]; ring
+  exact le_of_mul_le_mul_right hfinal hvc
 
 theorem rose_minimal_perron_root (hn : 3 ≤ n) (hM : IsValidRoseTransition n M) :
     RoseRoots.rosePerronRoot n hn ≤ perronRoot M hM.irreducible := by
   have hlow := entrySum_lower hM
   rcases Nat.lt_or_ge (n + 1) (matrixEntrySum M) with h | h
   · exact rose_large_entry_bound hn hM (by omega)
-  · have heq : matrixEntrySum M = n + 1 := by omega
-    obtain ⟨k, hk1, hkn, hpow⟩ := entrySum_succ_classification hn hM heq
-    exact RoseRoots.rose_root_minimal hn hk1 hkn hM.expanding (by linarith)
+  · have hpow := entrySum_succ_classification hn hM (by omega)
+    obtain ⟨hroot_gt, hroot_eq⟩ := RoseRoots.rose_matrix_perron_root n hn
+    by_contra! hlt
+    have hmono := RoseRoots.strictMonoOn_pow_sub_id hn (le_of_lt hM.expanding)
+      (le_of_lt hroot_gt) hlt
+    simp only at hmono
+    linarith
 
 end Lower
 
